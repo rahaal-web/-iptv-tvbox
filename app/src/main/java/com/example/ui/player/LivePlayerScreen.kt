@@ -166,6 +166,7 @@ fun LivePlayerScreen(
     var isMuted by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
+    var hasOverlayFocus by remember { mutableStateOf(false) }
     var showChannelDrawer by remember { mutableStateOf(false) }
     var showCategoriesDrawer by remember { mutableStateOf(false) }
     var showSettingsPanel by remember { mutableStateOf(false) }
@@ -307,9 +308,16 @@ fun LivePlayerScreen(
         }
     }
 
-    // Auto-hide controls while playing
-    LaunchedEffect(showControls, isPlaying, showChannelDrawer, showCategoriesDrawer, showSettingsPanel, errorMessage, isLocked) {
-        if (showControls && isPlaying && !showChannelDrawer && !showCategoriesDrawer && !showSettingsPanel && errorMessage == null && !isLocked) {
+    LaunchedEffect(showControls) {
+        if (!showControls) {
+            hasOverlayFocus = false
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
+    // Auto-hide controls while playing unless the user is actively focusing a control button
+    LaunchedEffect(showControls, isPlaying, showChannelDrawer, showCategoriesDrawer, showSettingsPanel, errorMessage, isLocked, hasOverlayFocus) {
+        if (showControls && isPlaying && !showChannelDrawer && !showCategoriesDrawer && !showSettingsPanel && errorMessage == null && !isLocked && !hasOverlayFocus) {
             delay(4200)
             showControls = false
             runCatching { rootFocusRequester.requestFocus() }
@@ -467,6 +475,11 @@ fun LivePlayerScreen(
         when {
             closeOpenPanels() -> Unit
             isLocked -> showControls = true
+            showControls -> {
+                showControls = false
+                hasOverlayFocus = false
+                runCatching { rootFocusRequester.requestFocus() }
+            }
             else -> onBack()
         }
     }
@@ -610,6 +623,8 @@ fun LivePlayerScreen(
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     setKeepContentOnPlayerReset(true)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -752,6 +767,7 @@ fun LivePlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onFocusChanged { hasOverlayFocus = it.hasFocus }
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
                 // Top Bar
@@ -871,7 +887,7 @@ fun LivePlayerScreen(
                         shape = CircleShape,
                         modifier = Modifier
                             .size(68.dp)
-                            .onFocusChanged { playFocused = it.isFocused }
+                            .onFocusChanged { playFocused = it.hasFocus }
                             .remoteFocus(focused = playFocused, shape = CircleShape)
                             .testTag("player_play_pause_button"),
                     ) {
@@ -1208,8 +1224,7 @@ fun LivePlayerScreen(
                                     .fillMaxWidth()
                                     .height(50.dp)
                                     .then(if (idx == 0) Modifier.focusRequester(channelDrawerFocus) else Modifier)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .focusable()
+                                    .onFocusChanged { focused = it.hasFocus }
                                     .remoteFocus(focused = focused, shape = itemShape)
                                     .clip(itemShape)
                                     .background(if (selected) ElectricPurple else CardSurfaceHigh)
@@ -1277,8 +1292,7 @@ private fun DrawerCategoryRow(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(focused = focused, shape = shape)
             .clip(shape)
             .background(if (selected) ElectricPurple else CardSurfaceHigh)

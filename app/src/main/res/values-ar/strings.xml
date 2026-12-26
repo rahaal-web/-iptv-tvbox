@@ -234,4 +234,9 @@
     <string name="remote_list_hint">OK: تشغيل · ضغط مطول OK: مفضلة</string>
     <string name="settings_player_engine_val_tv">Media3 ExoPlayer · فك تشفير عتادي · ذاكرة منخفضة</string>
     <string name="btn_load_more">تحميل المزيد…</string>
+    <string name="settings_image_cache">التخزين المؤقت للصور</string>
+    <string name="settings_image_cache_desc">الصور والشعارات المحفوظة (%1$s) · بدون تسجيل خروج</string>
+    <string name="settings_clear_cache">مسح الكاش</string>
+    <string name="settings_cache_cleared">تم مسح التخزين المؤقت للصور</string>
+    <string name="settings_cache_size_mb">%1$.1f م.ب</string>
 </resources>

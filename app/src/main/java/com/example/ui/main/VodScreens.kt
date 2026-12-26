@@ -1,5 +1,8 @@
 package com.example.ui.main
 
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.data.local.MovieCategoryEntity
 import com.example.data.local.MovieEntity
@@ -263,11 +267,25 @@ private fun VodBrowserLayout(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isSplitLayout = maxWidth >= 560.dp || isTv
-        val categorySidebarWidth = if (isTv) 230.dp else if (maxWidth >= 720.dp) 200.dp else 160.dp
-        val gridColumns = when {
+        var isSidebarExpanded by remember { mutableStateOf(true) }
+        var sidebarRv by remember { mutableStateOf<RecyclerView?>(null) }
+        var gridRv by remember { mutableStateOf<RecyclerView?>(null) }
+        val expandedSidebarWidth = if (isTv) 232.dp else if (maxWidth >= 720.dp) 204.dp else 164.dp
+        val collapsedRailWidth = if (isTv) 62.dp else 54.dp
+        val animatedSidebarWidth by animateDpAsState(
+            targetValue = if (isSidebarExpanded) expandedSidebarWidth else collapsedRailWidth,
+            animationSpec = tween(durationMillis = 80, easing = FastOutLinearInEasing),
+            label = "vod_sidebar_width",
+        )
+        val baseColumns = when {
             maxWidth >= 900.dp -> 4
             maxWidth >= 600.dp -> 3
             else -> 2
+        }
+        val gridColumns = if (isSplitLayout && !isSidebarExpanded) {
+            baseColumns + 1
+        } else {
+            baseColumns
         }
         val inlineSearch = maxWidth >= 520.dp
 
@@ -444,12 +462,25 @@ private fun VodBrowserLayout(
                                 spanCount = gridColumns,
                                 isTv = isTv,
                                 showLogos = showLogos,
+                                selectedCategoryId = selectedCategoryId,
                                 lastFocusedId = lastFocusedId,
                                 hasMore = hasMoreItems,
                                 onLoadMore = onLoadMoreItems,
                                 onFocused = onItemFocused,
                                 onClick = onOpenItem,
                                 onToggleFavorite = onToggleFavorite,
+                                onFocusInsideChanged = { gridHasFocus ->
+                                    if (gridHasFocus && isSplitLayout) {
+                                        isSidebarExpanded = false
+                                    }
+                                },
+                                onRequestSidebarFocus = if (isSplitLayout) {
+                                    {
+                                        isSidebarExpanded = true
+                                        focusCategoryItem(sidebarRv, selectedCategoryId)
+                                    }
+                                } else null,
+                                onViewReady = { gridRv = it },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag(gridTag),
@@ -464,11 +495,11 @@ private fun VodBrowserLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Surface(
                         modifier = Modifier
-                            .width(categorySidebarWidth)
+                            .width(animatedSidebarWidth)
                             .fillMaxHeight()
                             .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp)),
                         color = CardSurface,
@@ -480,8 +511,22 @@ private fun VodBrowserLayout(
                             isTv = isTv,
                             isHorizontal = false,
                             hasMore = hasMoreCategories,
+                            collapsed = !isSidebarExpanded,
                             onLoadMore = onLoadMoreCategories,
-                            onSelect = onSelectCategory,
+                            onSelect = { catId ->
+                                if (catId == selectedCategoryId && searchQuery.isEmpty()) {
+                                    focusGridFirstItem(gridRv)
+                                } else {
+                                    onSelectCategory(catId)
+                                }
+                            },
+                            onFocusInsideChanged = { sidebarHasFocus ->
+                                if (sidebarHasFocus) {
+                                    isSidebarExpanded = true
+                                }
+                            },
+                            onRequestGridFocus = { focusGridFirstItem(gridRv) },
+                            onViewReady = { sidebarRv = it },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

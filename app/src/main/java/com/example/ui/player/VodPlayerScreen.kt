@@ -178,6 +178,7 @@ fun VodPlayerScreen(
     var isMuted by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
+    var hasOverlayFocus by remember { mutableStateOf(false) }
     var showSettingsPanel by remember { mutableStateOf(false) }
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var activePanelTab by remember { mutableStateOf(PlayerPanelTab.QUALITY) }
@@ -212,6 +213,7 @@ fun VodPlayerScreen(
     }
 
     val rootFocusRequester = remember { FocusRequester() }
+    val playPauseFocusRequester = remember { FocusRequester() }
     PlayerLandscapeFullscreenEffect(activity)
 
     // Acquire single shared hardware-decoded ExoPlayer instance
@@ -336,8 +338,16 @@ fun VodPlayerScreen(
         }
     }
 
-    LaunchedEffect(showControls, isPlaying, isSeeking, showSettingsPanel, showEpisodesDrawer, errorMessage, autoNextCountdown, isLocked) {
-        if (showControls && isPlaying && !isSeeking && !showSettingsPanel && !showEpisodesDrawer && errorMessage == null && autoNextCountdown < 0 && !isLocked) {
+    LaunchedEffect(showControls) {
+        if (!showControls) {
+            hasOverlayFocus = false
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(showControls, isPlaying, isSeeking, showSettingsPanel, showEpisodesDrawer, errorMessage, autoNextCountdown, isLocked, hasOverlayFocus) {
+        // Keep controls visible and preserve exact remote focus whenever a control button is focused
+        if (showControls && isPlaying && !isSeeking && !showSettingsPanel && !showEpisodesDrawer && errorMessage == null && autoNextCountdown < 0 && !isLocked && !hasOverlayFocus) {
             delay(4200)
             showControls = false
             runCatching { rootFocusRequester.requestFocus() }
@@ -407,6 +417,12 @@ fun VodPlayerScreen(
                 runCatching { rootFocusRequester.requestFocus() }
             }
             isLocked -> showControls = true
+            showControls -> {
+                // First Back press hides the overlay controls instead of exiting the movie
+                showControls = false
+                hasOverlayFocus = false
+                runCatching { rootFocusRequester.requestFocus() }
+            }
             else -> {
                 persistProgress()
                 onBack()
@@ -442,11 +458,26 @@ fun VodPlayerScreen(
                 val native = ev.nativeKeyEvent
                 if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 if (showSettingsPanel || showEpisodesDrawer || isLocked) return@onPreviewKeyEvent false
+
+                // Dedicated media FF / RW remote keys work anytime
+                if (native.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                    seekBy(10_000L)
+                    return@onPreviewKeyEvent true
+                }
+                if (native.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                    seekBy(-10_000L)
+                    return@onPreviewKeyEvent true
+                }
+
                 if (!showControls) {
                     when (native.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             showControls = true
+                            scope.launch {
+                                delay(40)
+                                runCatching { playPauseFocusRequester.requestFocus() }
+                            }
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -459,11 +490,17 @@ fun VodPlayerScreen(
                         }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                             showControls = true
+                            scope.launch {
+                                delay(40)
+                                runCatching { playPauseFocusRequester.requestFocus() }
+                            }
                             true
                         }
                         else -> false
                     }
-                } else false
+                } else {
+                    false
+                }
             }
             .pointerInput(isLocked, showSettingsPanel, showEpisodesDrawer, durationMs) {
                 detectTapGestures(
@@ -553,6 +590,8 @@ fun VodPlayerScreen(
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     setKeepContentOnPlayerReset(true)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -698,6 +737,7 @@ fun VodPlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onFocusChanged { hasOverlayFocus = it.hasFocus }
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
                 // Top Bar
@@ -808,13 +848,15 @@ fun VodPlayerScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(68.dp)
-                                .onFocusChanged { playFocused = it.isFocused }
+                                .onFocusChanged { playFocused = it.hasFocus }
                                 .remoteFocus(focused = playFocused, shape = CircleShape)
                                 .testTag("vod_player_play_pause"),
                         ) {
                             IconButton(
                                 onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .focusRequester(playPauseFocusRequester),
                             ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1052,7 +1094,13 @@ fun VodPlayerScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                         )
-                        IconButton(onClick = { showEpisodesDrawer = false }) {
+                        var epCloseFocused by remember { mutableStateOf(false) }
+                        IconButton(
+                            onClick = { showEpisodesDrawer = false },
+                            modifier = Modifier
+                                .onFocusChanged { epCloseFocused = it.isFocused }
+                                .remoteFocus(focused = epCloseFocused, shape = CircleShape),
+                        ) {
                             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.player_back), tint = TextSecondary)
                         }
                     }
@@ -1068,8 +1116,7 @@ fun VodPlayerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .focusable()
+                                    .onFocusChanged { focused = it.hasFocus }
                                     .remoteFocus(focused = focused, shape = itemShape)
                                     .clip(itemShape)
                                     .background(if (selected) ElectricPurple else CardSurfaceHigh)

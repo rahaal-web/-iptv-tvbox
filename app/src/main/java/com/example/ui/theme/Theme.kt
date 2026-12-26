@@ -13,8 +13,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,8 +66,8 @@ private val RahaalShapes = Shapes(
 )
 
 /**
- * Zero-animation, zero-shadow TV/D-pad remote focus styling:
- * Instant bright white border so weak TV boxes respond with zero frame drops.
+ * Lightweight Apple-TV/Netflix-inspired remote focus styling:
+ * Slight crisp scale-up + subtle soft bright illumination (no red border, no heavy blur/shadows).
  */
 @Composable
 fun Modifier.remoteFocus(
@@ -71,15 +75,43 @@ fun Modifier.remoteFocus(
     shape: Shape,
     unfocusedBorderWidth: Dp = 0.dp,
     unfocusedBorderColor: Color = Color.Transparent,
-    @Suppress("UNUSED_PARAMETER") scaleWhenFocused: Float = 1.0f,
+    scaleWhenFocused: Float = 1.06f,
 ): Modifier {
     val isTv = LocalIsTv.current
-    val focusWidth = if (isTv) 3.5.dp else 3.dp
+    val activeScale = if (focused) {
+        if (isTv && scaleWhenFocused > 1f) (scaleWhenFocused + 0.01f).coerceAtMost(1.10f) else scaleWhenFocused
+    } else {
+        1.0f
+    }
     return this
-        .zIndex(if (focused) 2f else 0f)
+        .zIndex(if (focused) 4f else 0f)
+        .graphicsLayer {
+            scaleX = activeScale
+            scaleY = activeScale
+        }
         .then(
             if (focused) {
-                Modifier.border(width = focusWidth, color = BorderFocused, shape = shape)
+                Modifier.drawWithContent {
+                    drawContent()
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    // Subtle luminous lift across the focused item
+                    drawOutline(
+                        outline = outline,
+                        color = FocusSurfaceTint,
+                    )
+                    // Very soft outer light bloom (no hard red border)
+                    drawOutline(
+                        outline = outline,
+                        color = FocusRingOuter,
+                        style = Stroke(width = if (isTv) 4.dp.toPx() else 3.dp.toPx()),
+                    )
+                    // Delicate crisp luminous hairline edge
+                    drawOutline(
+                        outline = outline,
+                        color = BorderFocused,
+                        style = Stroke(width = 1.25.dp.toPx()),
+                    )
+                }
             } else if (unfocusedBorderWidth > 0.dp) {
                 Modifier.border(width = unfocusedBorderWidth, color = unfocusedBorderColor, shape = shape)
             } else {

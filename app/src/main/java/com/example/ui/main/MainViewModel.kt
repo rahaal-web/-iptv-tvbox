@@ -254,8 +254,12 @@ class MainViewModel(
                         _selectedMovieCategoryId.value = prefs.lastMovieCategoryId.ifBlank { CAT_ALL }
                         _selectedSeriesCategoryId.value = prefs.lastSeriesCategoryId.ifBlank { CAT_ALL }
                     }
-                    resetAndLoadLiveCategories(id)
-                    resetAndLoadLiveChannels(id, debounceMs = 0L)
+                    if (_selectedDestination.value == MainDestination.LIVE_TV ||
+                        _selectedDestination.value == MainDestination.FAVORITES
+                    ) {
+                        resetAndLoadLiveCategories(id)
+                        resetAndLoadLiveChannels(id, debounceMs = 0L)
+                    }
                 } else {
                     restoredPrefsForAccount = -1L
                     clearAllPagedStates()
@@ -592,6 +596,7 @@ class MainViewModel(
         val changed = _selectedCategoryId.value != categoryId || _searchQuery.value.isNotEmpty()
         if (changed) {
             liveGridScrollPos = SavedScrollPosition()
+            _lastFocusedChannelId.value = ""
         }
         _selectedCategoryId.value = categoryId
         _searchQuery.value = ""
@@ -619,6 +624,7 @@ class MainViewModel(
     fun selectMovieCategory(categoryId: String) {
         if (_selectedMovieCategoryId.value != categoryId || _movieSearchQuery.value.isNotEmpty()) {
             moviesGridScrollPos = SavedScrollPosition()
+            _lastFocusedMovieId.value = ""
         }
         _selectedMovieCategoryId.value = categoryId
         _movieSearchQuery.value = ""
@@ -641,6 +647,7 @@ class MainViewModel(
     fun selectSeriesCategory(categoryId: String) {
         if (_selectedSeriesCategoryId.value != categoryId || _seriesSearchQuery.value.isNotEmpty()) {
             seriesGridScrollPos = SavedScrollPosition()
+            _lastFocusedSeriesId.value = ""
         }
         _selectedSeriesCategoryId.value = categoryId
         _seriesSearchQuery.value = ""

@@ -1,5 +1,6 @@
 package com.example.ui.main
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -42,21 +44,28 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.clearImageCacheOnly
+import com.example.computeImageCacheBytes
 import com.example.core.preferences.StreamFormat
+import kotlinx.coroutines.launch
 import com.example.data.model.AccountProfile
 import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.RahaalBrandLogo
@@ -92,6 +101,16 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
 ) {
     val unlimited = stringResource(R.string.expiry_unlimited)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    var isClearingCache by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        cacheBytes = computeImageCacheBytes(context)
+    }
+
+    val cacheSizeMbText = stringResource(R.string.settings_cache_size_mb, cacheBytes / (1024.0 * 1024.0))
 
     BoxWithConstraints(
         modifier = Modifier
@@ -313,6 +332,42 @@ fun SettingsScreen(
                 )
 
                 SettingsRowCard(
+                    icon = Icons.Rounded.DeleteSweep,
+                    title = stringResource(R.string.settings_image_cache),
+                    value = stringResource(R.string.settings_image_cache_desc, cacheSizeMbText),
+                    onClick = if (!isClearingCache) {
+                        {
+                            isClearingCache = true
+                            scope.launch {
+                                clearImageCacheOnly(context)
+                                cacheBytes = computeImageCacheBytes(context)
+                                isClearingCache = false
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.settings_cache_cleared),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    } else null,
+                    trailing = {
+                        if (isClearingCache) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = SoftOrchid,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.settings_clear_cache),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = SoftOrchid,
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
                     icon = Icons.Rounded.PlayCircle,
                     title = stringResource(R.string.settings_player_engine),
                     value = stringResource(R.string.settings_player_engine_val_tv),
@@ -363,8 +418,7 @@ private fun SettingsRowCard(
             .then(
                 if (onClick != null) {
                     Modifier
-                        .onFocusChanged { focused = it.isFocused }
-                        .focusable()
+                        .onFocusChanged { focused = it.hasFocus }
                         .remoteFocus(focused, shape, 1.dp, BorderSubtle)
                         .clip(shape)
                         .clickable(onClick = onClick)
@@ -420,8 +474,7 @@ private fun MiniSegmentChip(
     Surface(
         modifier = Modifier
             .height(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = chipShape,

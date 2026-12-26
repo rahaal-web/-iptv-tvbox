@@ -94,13 +94,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val prefs by appContainer.preferences.state.collectAsStateWithLifecycle(initialValue = AppPrefsState())
-            val loginVm: LoginViewModel = viewModel(factory = LoginViewModel.Factory(appContainer.repository))
             val mainVm: MainViewModel = viewModel(factory = MainViewModel.Factory(appContainer.repository))
 
             RahaalTvTheme(languageCode = prefs.languageCode, isTv = isTv) {
                 RahaalRootApp(
                     container = appContainer,
-                    loginViewModel = loginVm,
                     mainViewModel = mainVm,
                     languageCode = prefs.languageCode,
                     activeAccountId = prefs.activeAccountId,
@@ -116,13 +114,13 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (::appContainer.isInitialized) {
-            appContainer.playerManager.releaseIfIdle()
+            appContainer.releasePlayerIfInitialized(force = false)
         }
     }
 
     override fun onDestroy() {
         if (isFinishing && ::appContainer.isInitialized) {
-            appContainer.playerManager.forceRelease()
+            appContainer.releasePlayerIfInitialized(force = true)
         }
         super.onDestroy()
     }
@@ -131,7 +129,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RahaalRootApp(
     container: AppContainer,
-    loginViewModel: LoginViewModel,
     mainViewModel: MainViewModel,
     languageCode: String,
     activeAccountId: Long,
@@ -146,7 +143,6 @@ private fun RahaalRootApp(
     LaunchedEffect(Unit) {
         val autoAccount = container.repository.getAutoLoginAccount()
         rootScreen = if (autoAccount != null) {
-            container.preferences.setActiveAccountId(autoAccount.id)
             RootScreen.Main
         } else {
             RootScreen.Login(fromMain = false)
@@ -163,6 +159,7 @@ private fun RahaalRootApp(
         }
 
         is RootScreen.Login -> {
+            val loginViewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory(container.repository))
             LoginScreen(
                 viewModel = loginViewModel,
                 languageCode = languageCode,

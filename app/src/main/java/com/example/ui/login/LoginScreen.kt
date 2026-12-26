@@ -579,8 +579,7 @@ private fun ProviderTabButton(
     Box(
         modifier = modifier
             .height(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(focused = focused, shape = tabShape)
             .clip(tabShape)
             .background(if (selected) ElectricPurple else Color.Transparent)
@@ -738,8 +737,7 @@ private fun SavedAccountCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("saved_account_card_${account.id}")
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = cardShape,

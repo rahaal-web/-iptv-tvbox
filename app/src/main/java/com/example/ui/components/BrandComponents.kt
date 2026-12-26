@@ -194,8 +194,7 @@ fun LanguageToggleChip(
     Surface(
         modifier = modifier
             .testTag("language_toggle_button")
-            .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
+            .onFocusChanged { isFocused = it.hasFocus }
             .height(48.dp)
             .remoteFocus(
                 focused = isFocused,

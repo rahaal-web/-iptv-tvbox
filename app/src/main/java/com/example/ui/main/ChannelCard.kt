@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.example.R
@@ -88,6 +88,8 @@ fun ChannelCard(
                 .bitmapConfig(Bitmap.Config.RGB_565)
                 .allowHardware(false)
                 .crossfade(false)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
                 .build()
         } else null
     }
@@ -95,8 +97,7 @@ fun ChannelCard(
     Surface(
         modifier = modifier
             .testTag("channel_card_${channel.streamId}")
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = cardShape,
@@ -257,8 +258,7 @@ fun FeaturedSectionCard(
     Surface(
         modifier = modifier
             .height(108.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = featureShape,

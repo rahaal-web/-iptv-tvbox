@@ -201,15 +201,19 @@ class IptvRepository(
         }
     }
 
-    suspend fun getAutoLoginAccount(): AccountProfile? {
+    suspend fun getAutoLoginAccount(): AccountProfile? = withContext(Dispatchers.IO) {
         val prefs = preferences.state.first()
         if (prefs.activeAccountId > 0L) {
             val active = accountDao.getAccountById(prefs.activeAccountId)
             if (active != null && active.isAutoLogin && active.isRemembered) {
-                return active.toProfile()
+                return@withContext active.toProfile()
             }
         }
-        return accountDao.getAutoLoginAccount()?.takeIf { it.isRemembered }?.toProfile()
+        val fallback = accountDao.getAutoLoginAccount()?.takeIf { it.isRemembered }
+        if (fallback != null && prefs.activeAccountId != fallback.id) {
+            preferences.setActiveAccountId(fallback.id)
+        }
+        fallback?.toProfile()
     }
 
     suspend fun loginXtream(

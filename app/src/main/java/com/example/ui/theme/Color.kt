@@ -11,8 +11,11 @@ val CardSurfaceHighest = Color(0xFF282836)   // Highest neutral surface
 val InputSurface = Color(0xFF121218)         // Text fields & segmented control tracks
 val BorderSubtle = Color(0xFF2A2A36)         // Default hairline border
 val ColorBorderVariant = Color(0xFF22222D)   // M3 outlineVariant
-val BorderFocused = Color(0xFFFFFFFF)        // Remote focus: crisp 3dp white border
-val FocusGlow = Color(0xFFE50914)            // Remote focus: soft red glow
+val BorderFocused = Color(0x66FFFFFF)        // Remote focus: delicate luminous white rim (no red border)
+val FocusRingOuter = Color(0x22FFFFFF)       // Remote focus: soft outer light glow
+val FocusSurfaceTint = Color(0x1EFFFFFF)     // Remote focus: gentle bright surface illumination
+val FocusInnerHighlight = Color(0x38FFFFFF)  // Remote focus: subtle inner sheen
+val FocusGlow = Color(0x28FFFFFF)            // Remote focus: soft ambient illumination
 
 // Brand Primary & Accents
 val ElectricPurple = Color(0xFFE50914)       // Primary (buttons, active tab, progress bar)

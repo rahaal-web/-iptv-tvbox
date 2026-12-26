@@ -430,8 +430,7 @@ fun SeriesDetailScreen(
                                 Surface(
                                     modifier = Modifier
                                         .height(48.dp)
-                                        .onFocusChanged { chipFocused = it.isFocused }
-                                        .focusable()
+                                        .onFocusChanged { chipFocused = it.hasFocus }
                                         .remoteFocus(
                                             focused = chipFocused,
                                             shape = chipShape,
@@ -543,7 +542,7 @@ private fun DetailHeroHeader(
                 color = PureBlack.copy(alpha = 0.50f),
                 shape = CircleShape,
                 modifier = Modifier
-                    .onFocusChanged { backFocused = it.isFocused }
+                    .onFocusChanged { backFocused = it.hasFocus }
                     .remoteFocus(focused = backFocused, shape = CircleShape),
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_button")) {
@@ -555,7 +554,7 @@ private fun DetailHeroHeader(
                 color = PureBlack.copy(alpha = 0.50f),
                 shape = CircleShape,
                 modifier = Modifier
-                    .onFocusChanged { favFocused = it.isFocused }
+                    .onFocusChanged { favFocused = it.hasFocus }
                     .remoteFocus(focused = favFocused, shape = CircleShape),
             ) {
                 IconButton(onClick = onToggleFavorite, modifier = Modifier.testTag("detail_fav_button")) {
@@ -660,8 +659,7 @@ private fun SecondaryActionButton(
     Surface(
         modifier = modifier
             .height(50.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = shape,
@@ -700,8 +698,7 @@ private fun TrailerActionButton(
     Surface(
         modifier = modifier
             .height(50.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = shape,
@@ -772,8 +769,7 @@ private fun EpisodeRowCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = cardShape,

@@ -278,7 +278,7 @@ fun PlayerGlassIconButton(
         shape = CircleShape,
         modifier = modifier
             .size(sizeDp.coerceAtLeast(48).dp)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = CircleShape,
@@ -312,8 +312,7 @@ fun PlayerControlChip(
         shape = shape,
         modifier = modifier
             .height(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = shape,
@@ -480,7 +479,14 @@ fun PlayerSettingsFloatingPanel(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = TextPrimary,
                 )
-                IconButton(onClick = onClose, modifier = Modifier.testTag("player_panel_close")) {
+                var closeFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .onFocusChanged { closeFocused = it.hasFocus }
+                        .remoteFocus(focused = closeFocused, shape = CircleShape)
+                        .testTag("player_panel_close"),
+                ) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.player_back), tint = TextSecondary)
                 }
             }
@@ -505,8 +511,7 @@ fun PlayerSettingsFloatingPanel(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .onFocusChanged { focused = it.isFocused }
-                            .focusable()
+                            .onFocusChanged { focused = it.hasFocus }
                             .remoteFocus(focused = focused, shape = RoundedCornerShape(10.dp))
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) ElectricPurple else CardSurfaceHigh)
@@ -622,8 +627,7 @@ private fun PanelOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .remoteFocus(
                 focused = focused,
                 shape = shape,

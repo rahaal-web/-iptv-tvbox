@@ -29,12 +29,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,7 @@ import com.example.ui.theme.remoteFocus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -95,6 +99,12 @@ fun HomeScreen(
         itemCount = 20,
         onSave = onSaveScrollPosition,
     )
+    val liveSectionFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(40)
+        runCatching { liveSectionFocus.requestFocus() }
+    }
 
     LazyColumn(
         state = listState,
@@ -194,7 +204,10 @@ fun HomeScreen(
                     backgroundColor = ElectricPurple,
                     badgeText = "$channelCount",
                     onClick = { onNavigate(MainDestination.LIVE_TV) },
-                    modifier = Modifier.weight(1f).testTag("section_card_live_tv"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(liveSectionFocus)
+                        .testTag("section_card_live_tv"),
                 )
                 FeaturedSectionCard(
                     title = stringResource(R.string.nav_movies),

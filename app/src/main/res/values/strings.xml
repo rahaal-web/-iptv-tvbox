@@ -234,4 +234,9 @@
     <string name="remote_list_hint">OK: Play · Hold OK: Favorite</string>
     <string name="settings_player_engine_val_tv">Media3 ExoPlayer · Hardware Decode · Low-RAM Buffer</string>
     <string name="btn_load_more">Load more…</string>
+    <string name="settings_image_cache">Image Cache</string>
+    <string name="settings_image_cache_desc">Saved posters &amp; logos (%1$s) · Keeps your login safe</string>
+    <string name="settings_clear_cache">Clear Cache</string>
+    <string name="settings_cache_cleared">Image cache cleared</string>
+    <string name="settings_cache_size_mb">%1$.1f MB</string>
 </resources>

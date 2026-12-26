@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Antennas -->
+    <path
+        android:pathData="M43,31 L54,41 L65,31"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <!-- Outer TV Frame (with subtle magenta/purple gradient) -->
+    <path
+        android:pathData="M34,40 L74,40 A8,8 0 0,1 82,48 L82,68 A8,8 0 0,1 74,76 L34,76 A8,8 0 0,1 26,68 L26,48 A8,8 0 0,1 34,40 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="82"
+                android:endY="76"
+                android:startX="26"
+                android:startY="40"
+                android:type="linear">
+                <item
+                    android:color="#7B2CFF"
+                    android:offset="0" />
+                <item
+                    android:color="#D946EF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner Screen -->
+    <path
+        android:fillColor="#0D0720"
+        android:pathData="M35,46 L67,46 A4,4 0 0,1 71,50 L71,66 A4,4 0 0,1 67,70 L35,70 A4,4 0 0,1 31,66 L31,50 A4,4 0 0,1 35,46 Z" />
+    <!-- Play Triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46,51.5 L60,58 L46,64.5 Z" />
+    <!-- Side Indicator Dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M76.5,52 A2,2 0 1,0 76.5,56 A2,2 0 1,0 76.5,52 Z" />
+    <path
+        android:fillColor="#F0ABFC"
+        android:pathData="M76.5,60 A2,2 0 1,0 76.5,64 A2,2 0 1,0 76.5,60 Z" />
+</vector>

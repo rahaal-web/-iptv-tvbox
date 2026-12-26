@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Flat dark cinematic background (zero gradient, low RAM) -->
+    <path
+        android:fillColor="#0B0B0F"
+        android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+    <!-- Subtle crimson accent bar on bottom -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M0,170 L320,170 L320,180 L0,180 Z" />
+    <!-- Subtle top hairline -->
+    <path
+        android:fillColor="#2A2A36"
+        android:pathData="M0,0 L320,0 L320,2 L0,2 Z" />
+
+    <!-- Centered Brand TV Icon -->
+    <!-- Antennas -->
+    <path
+        android:pathData="M62,48 L80,65 L98,48"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6" />
+    <!-- Outer TV Frame (solid crimson) -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M48,64 L112,64 A12,12 0 0,1 124,76 L124,114 A12,12 0 0,1 112,126 L48,126 A12,12 0 0,1 36,114 L36,76 A12,12 0 0,1 48,64 Z" />
+    <!-- Inner Screen -->
+    <path
+        android:fillColor="#0B0B0F"
+        android:pathData="M50,74 L100,74 A6,6 0 0,1 106,80 L106,110 A6,6 0 0,1 100,116 L50,116 A6,6 0 0,1 44,110 L44,80 A6,6 0 0,1 50,74 Z" />
+    <!-- Play Triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,84 L89,95 L68,106 Z" />
+    <!-- Side Indicator Dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M115,84 A3,3 0 1,0 115,90 A3,3 0 1,0 115,84 Z" />
+    <path
+        android:fillColor="#FF6B73"
+        android:pathData="M115,100 A3,3 0 1,0 115,106 A3,3 0 1,0 115,100 Z" />
+
+    <!-- Wordmark Badge: RAHAAL TV (simple geometric blocks + clean vector stroke letters) -->
+    <!-- R -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M148,74 L164,74 A9,9 0 0,1 164,92 L159,92 L171,110 L162,110 L153,95 L153,110 L148,110 Z M153,80 L153,87 L162,87 A3.5,3.5 0 0,0 162,80 Z" />
+    <!-- A -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M180,110 L174,110 L186,74 L193,74 L205,110 L199,110 L196,101 L183,101 Z M185,95 L194,95 L189.5,81 Z" />
+    <!-- H -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M210,74 L216,74 L216,89 L230,89 L230,74 L236,74 L236,110 L230,110 L230,95 L216,95 L216,110 L210,110 Z" />
+    <!-- A -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M245,110 L239,110 L251,74 L258,74 L270,110 L264,110 L261,101 L248,101 Z M250,95 L259,95 L254.5,81 Z" />
+    <!-- Red "TV" Pill -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M276,74 L298,74 A4,4 0 0,1 302,78 L302,106 A4,4 0 0,1 298,110 L276,110 A4,4 0 0,1 272,106 L272,78 A4,4 0 0,1 276,74 Z" />
+    <!-- T -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M277,82 L288,82 L288,86 L284.5,86 L284.5,102 L280.5,102 L280.5,86 L277,86 Z" />
+    <!-- V -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M289,82 L292.5,82 L295,96 L297.5,82 L300.5,82 L296.5,102 L293.5,102 Z" />
+</vector>

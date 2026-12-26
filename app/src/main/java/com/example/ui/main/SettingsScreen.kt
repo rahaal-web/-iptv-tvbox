@@ -1,0 +1,447 @@
+package com.example.ui.main
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.preferences.StreamFormat
+import com.example.data.model.AccountProfile
+import com.example.ui.components.AccountStatusPill
+import com.example.ui.components.RahaalBrandLogo
+import com.example.ui.components.formatExpiryDate
+import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CardSurfaceHigh
+import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PurpleGlow
+import com.example.ui.theme.SoftOrchid
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.remoteFocus
+
+@Composable
+fun SettingsScreen(
+    account: AccountProfile?,
+    languageCode: String,
+    streamFormat: StreamFormat,
+    showLogos: Boolean,
+    isRefreshing: Boolean,
+    onBack: () -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onStreamFormatChange: (StreamFormat) -> Unit,
+    onShowLogosChange: (Boolean) -> Unit,
+    onAutoLoginChange: (Boolean) -> Unit,
+    onRefreshPlaylist: () -> Unit,
+    onManageAccounts: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val unlimited = stringResource(R.string.expiry_unlimited)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        val isWide = maxWidth >= 520.dp
+
+        val brandPanel = @Composable { modifier: Modifier ->
+            Surface(
+                modifier = modifier.border(1.dp, BorderSubtle, RoundedCornerShape(18.dp)),
+                color = CardSurface,
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    RahaalBrandLogo(iconSize = 62.dp, showWordmark = true, compactHorizontal = false)
+                    Text(
+                        text = "v1.0.0",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                    )
+                    account?.let {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AccountStatusPill(status = it.status, isExpired = it.isExpired)
+                        Text(
+                            text = it.profileName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.expiry_label,
+                                formatExpiryDate(it.expDateEpochSeconds, unlimited),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.last_synced,
+                                formatRelativeTime(it.lastSyncedAt),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    var switchFocused by remember { mutableStateOf(false) }
+                    OutlinedButton(
+                        onClick = onManageAccounts,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .onFocusChanged { switchFocused = it.isFocused }
+                            .remoteFocus(switchFocused, RoundedCornerShape(12.dp))
+                            .testTag("settings_switch_account_button"),
+                    ) {
+                        Icon(Icons.Rounded.ManageAccounts, null, tint = SoftOrchid)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.switch_account), color = TextPrimary)
+                    }
+                    var logoutFocused by remember { mutableStateOf(false) }
+                    val logoutShape = RoundedCornerShape(12.dp)
+                    Button(
+                        onClick = onSignOut,
+                        shape = logoutShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricPurple),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .onFocusChanged { logoutFocused = it.isFocused }
+                            .remoteFocus(focused = logoutFocused, shape = logoutShape)
+                            .testTag("settings_logout_button"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = PureWhite)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.nav_logout),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = PureWhite,
+                        )
+                    }
+                }
+            }
+        }
+
+        val optionsPanel = @Composable { modifier: Modifier ->
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    var backFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .onFocusChanged { backFocused = it.isFocused }
+                            .remoteFocus(focused = backFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("settings_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.player_back),
+                            tint = TextPrimary,
+                        )
+                    }
+                    Icon(Icons.Rounded.Settings, null, tint = PurpleGlow)
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                    )
+                }
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(R.string.settings_language),
+                    value = if (languageCode == "ar") stringResource(R.string.lang_arabic) else stringResource(R.string.lang_english),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = "EN",
+                                selected = languageCode == "en",
+                                onClick = { onLanguageChange("en") },
+                            )
+                            MiniSegmentChip(
+                                label = "عربي",
+                                selected = languageCode == "ar",
+                                onClick = { onLanguageChange("ar") },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Image,
+                    title = stringResource(R.string.settings_show_logos),
+                    value = stringResource(R.string.settings_show_logos_desc),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.logos_on),
+                                selected = showLogos,
+                                onClick = { onShowLogosChange(true) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.logos_off),
+                                selected = !showLogos,
+                                onClick = { onShowLogosChange(false) },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Tune,
+                    title = stringResource(R.string.settings_stream_format),
+                    value = if (streamFormat == StreamFormat.M3U8) stringResource(R.string.format_m3u8) else stringResource(R.string.format_ts),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = "HLS",
+                                selected = streamFormat == StreamFormat.M3U8,
+                                onClick = { onStreamFormatChange(StreamFormat.M3U8) },
+                            )
+                            MiniSegmentChip(
+                                label = "TS",
+                                selected = streamFormat == StreamFormat.TS,
+                                onClick = { onStreamFormatChange(StreamFormat.TS) },
+                            )
+                        }
+                    },
+                )
+
+                if (account != null) {
+                    SettingsRowCard(
+                        icon = Icons.Rounded.VpnKey,
+                        title = stringResource(R.string.settings_auto_login),
+                        value = stringResource(R.string.settings_auto_login_desc),
+                        trailing = {
+                            Switch(
+                                checked = account.isAutoLogin,
+                                onCheckedChange = onAutoLoginChange,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = PureWhite,
+                                    checkedTrackColor = ElectricPurple,
+                                ),
+                            )
+                        },
+                    )
+                }
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Refresh,
+                    title = stringResource(R.string.settings_refresh_playlist),
+                    value = account?.let {
+                        stringResource(R.string.last_synced, formatRelativeTime(it.lastSyncedAt))
+                    } ?: "",
+                    onClick = if (!isRefreshing) onRefreshPlaylist else null,
+                    trailing = {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = SoftOrchid,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Refresh, null, tint = PurpleGlow)
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.PlayCircle,
+                    title = stringResource(R.string.settings_player_engine),
+                    value = stringResource(R.string.settings_player_engine_val_tv),
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Security,
+                    title = stringResource(R.string.settings_security),
+                    value = stringResource(R.string.settings_security_val),
+                )
+            }
+        }
+
+        if (isWide) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                brandPanel(Modifier.weight(0.85f))
+                optionsPanel(Modifier.weight(1.3f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                optionsPanel(Modifier.fillMaxWidth())
+                brandPanel(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowCard(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .onFocusChanged { focused = it.isFocused }
+                        .focusable()
+                        .remoteFocus(focused, shape, 1.dp, BorderSubtle)
+                        .clip(shape)
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier.border(1.dp, BorderSubtle, shape)
+                }
+            ),
+        color = CardSurface,
+        shape = shape,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(CardSurfaceHigh, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = PurpleGlow, modifier = Modifier.size(22.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                if (value.isNotBlank()) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun MiniSegmentChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val chipShape = RoundedCornerShape(10.dp)
+    Surface(
+        modifier = Modifier
+            .height(48.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .remoteFocus(
+                focused = focused,
+                shape = chipShape,
+                unfocusedBorderWidth = 1.dp,
+                unfocusedBorderColor = if (selected) NeonMagenta else BorderSubtle,
+            )
+            .clip(chipShape)
+            .clickable(onClick = onClick),
+        color = if (selected) ElectricPurple else CardSurfaceHigh,
+        shape = chipShape,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (selected) PureWhite else TextSecondary,
+            )
+        }
+    }
+}

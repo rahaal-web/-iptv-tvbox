@@ -1,0 +1,6 @@
+{
+  "name": "Rahaal Tv",
+  "description": "Professional IPTV player supporting Xtream Codes and M3U playlists with encrypted credentials, Live TV categories, and Media3 ExoPlayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

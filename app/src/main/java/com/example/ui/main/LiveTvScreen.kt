@@ -1,0 +1,369 @@
+package com.example.ui.main
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TvOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.LiveCategoryEntity
+import com.example.data.local.LiveChannelEntity
+import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.PurpleGlow
+import com.example.ui.theme.SoftOrchid
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.remoteFocus
+
+@Composable
+fun LiveTvScreen(
+    categories: List<LiveCategoryEntity>,
+    channels: List<LiveChannelEntity>,
+    totalChannelCount: Int,
+    selectedCategoryId: String,
+    searchQuery: String,
+    isRefreshing: Boolean,
+    isLoadingMore: Boolean,
+    hasMoreCategories: Boolean,
+    hasMoreChannels: Boolean,
+    showLogos: Boolean,
+    isTv: Boolean,
+    lastFocusedChannelId: String,
+    onLoadMoreCategories: () -> Unit,
+    onLoadMoreChannels: () -> Unit,
+    onChannelFocused: (String) -> Unit,
+    onBack: () -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onPlayChannel: (LiveChannelEntity) -> Unit,
+    onToggleFavorite: (LiveChannelEntity) -> Unit,
+) {
+    val allLabel = stringResource(R.string.category_all)
+    val favLabel = stringResource(R.string.category_favorites)
+    val recentLabel = stringResource(R.string.category_recent)
+
+    val combinedCategories = remember(categories, allLabel, favLabel, recentLabel) {
+        buildList {
+            add(TvCategoryItem(CAT_ALL, allLabel))
+            add(TvCategoryItem(CAT_FAVORITES, favLabel))
+            add(TvCategoryItem(CAT_RECENT, recentLabel))
+            categories.forEach { add(TvCategoryItem(it.categoryId, it.name)) }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSplitLayout = maxWidth >= 560.dp || isTv
+        val categorySidebarWidth = if (isTv) 230.dp else if (maxWidth >= 720.dp) 200.dp else 160.dp
+        val gridColumns = when {
+            maxWidth >= 900.dp -> 4
+            maxWidth >= 600.dp -> 3
+            else -> 2
+        }
+        val inlineSearch = maxWidth >= 520.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                var backFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .onFocusChanged { backFocused = it.isFocused }
+                        .remoteFocus(focused = backFocused, shape = RoundedCornerShape(12.dp))
+                        .testTag("live_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.player_back),
+                        tint = TextPrimary,
+                    )
+                }
+                Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = PurpleGlow)
+                Text(
+                    text = stringResource(R.string.live_tv_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                )
+
+                if (inlineSearch) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.search_channels_hint),
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.clear_search),
+                                        tint = TextSecondary,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PurpleGlow,
+                            unfocusedBorderColor = BorderSubtle,
+                            focusedContainerColor = CardSurface,
+                            unfocusedContainerColor = CardSurface,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            cursorColor = NeonMagenta,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("live_search_input"),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                if (!isRefreshing) {
+                    Text(
+                        text = stringResource(R.string.channels_count, if (totalChannelCount > 0) totalChannelCount else channels.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                    )
+                }
+
+                var refreshFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isRefreshing,
+                    modifier = Modifier
+                        .onFocusChanged { refreshFocused = it.isFocused }
+                        .remoteFocus(focused = refreshFocused, shape = RoundedCornerShape(12.dp))
+                        .testTag("live_refresh_button"),
+                ) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = SoftOrchid,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.refresh_playlist),
+                            tint = TextPrimary,
+                        )
+                    }
+                }
+            }
+
+            if (!inlineSearch) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(stringResource(R.string.search_channels_hint), color = TextMuted) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    tint = TextSecondary,
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PurpleGlow,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedContainerColor = CardSurface,
+                        unfocusedContainerColor = CardSurface,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = NeonMagenta,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("live_search_input"),
+                )
+            }
+
+            val gridBlock: @Composable (Modifier) -> Unit = { mod ->
+                when {
+                    (isRefreshing || isLoadingMore) && channels.isEmpty() -> {
+                        Box(modifier = mod, contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = ElectricPurple)
+                        }
+                    }
+                    channels.isEmpty() -> {
+                        Box(modifier = mod, contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(24.dp),
+                            ) {
+                                Icon(Icons.Rounded.TvOff, null, tint = TextMuted, modifier = Modifier.size(48.dp))
+                                Text(
+                                    text = stringResource(R.string.empty_channels_title),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = TextPrimary,
+                                )
+                                Text(
+                                    text = stringResource(R.string.empty_channels_desc),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                var emptyRetryFocused by remember { mutableStateOf(false) }
+                                Button(
+                                    onClick = onRefresh,
+                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricPurple),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .onFocusChanged { emptyRetryFocused = it.isFocused }
+                                        .remoteFocus(emptyRetryFocused, RoundedCornerShape(12.dp))
+                                        .testTag("empty_refresh_button"),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(stringResource(R.string.refresh_playlist))
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        TvChannelGridRecyclerView(
+                            channels = channels,
+                            spanCount = gridColumns,
+                            isTv = isTv,
+                            showLogos = showLogos,
+                            lastFocusedId = lastFocusedChannelId,
+                            hasMore = hasMoreChannels,
+                            onLoadMore = onLoadMoreChannels,
+                            onFocused = onChannelFocused,
+                            onPlay = onPlayChannel,
+                            onToggleFavorite = onToggleFavorite,
+                            modifier = mod.testTag("live_channels_grid"),
+                        )
+                    }
+                }
+            }
+
+            if (isSplitLayout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .width(categorySidebarWidth)
+                            .fillMaxHeight()
+                            .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp)),
+                        color = CardSurface,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        TvCategoryRecyclerView(
+                            items = combinedCategories,
+                            selectedId = if (searchQuery.isEmpty()) selectedCategoryId else "",
+                            isTv = isTv,
+                            isHorizontal = false,
+                            hasMore = hasMoreCategories,
+                            onLoadMore = onLoadMoreCategories,
+                            onSelect = onSelectCategory,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    gridBlock(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                TvCategoryRecyclerView(
+                    items = combinedCategories,
+                    selectedId = if (searchQuery.isEmpty()) selectedCategoryId else "",
+                    isTv = false,
+                    isHorizontal = true,
+                    hasMore = hasMoreCategories,
+                    onLoadMore = onLoadMoreCategories,
+                    onSelect = onSelectCategory,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp),
+                )
+                gridBlock(Modifier.fillMaxWidth().weight(1f))
+            }
+
+            if (isTv) {
+                Text(
+                    text = stringResource(R.string.remote_list_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رحال TV</string>
+    <string name="brand_rahaal">Rahaal</string>
+    <string name="brand_tv">Tv</string>
+
+    <!-- Login & Accounts -->
+    <string name="login_title">ربط مزود الخدمة</string>
+    <string name="login_subtitle">أدخل بيانات Xtream Codes أو رابط قائمة M3U. لا يحتوي التطبيق على أي قنوات مدمجة.</string>
+    <string name="tab_xtream">Xtream Codes</string>
+    <string name="tab_m3u">رابط M3U</string>
+    <string name="label_profile_name">اسم الحساب</string>
+    <string name="hint_profile_name">مثال: غرفة المعيشة</string>
+    <string name="label_server_url">عنوان السيرفر (مع المنفذ)</string>
+    <string name="hint_server_url">http://example.com:8080</string>
+    <string name="label_username">اسم المستخدم</string>
+    <string name="hint_username">أدخل اسم المستخدم</string>
+    <string name="label_password">كلمة المرور</string>
+    <string name="hint_password">أدخل كلمة المرور</string>
+    <string name="label_m3u_url">رابط قائمة M3U / M3U8</string>
+    <string name="hint_m3u_url">http://example.com/get.php?username=...</string>
+    <string name="remember_me">تذكر البيانات (مشفرة)</string>
+    <string name="auto_login">تسجيل الدخول التلقائي</string>
+    <string name="btn_connect">دخول وتحميل القنوات</string>
+    <string name="btn_connecting">جارٍ التحقق من الحساب…</string>
+    <string name="btn_add_account">إضافة حساب</string>
+    <string name="saved_accounts">الحسابات المحفوظة</string>
+    <string name="no_saved_accounts">لا توجد حسابات محفوظة بعد</string>
+    <string name="active_account">نشط</string>
+    <string name="switch_account">تبديل الحساب</string>
+    <string name="delete_account">حذف الحساب</string>
+    <string name="delete_account_confirm">هل تريد حذف هذا الحساب وقنواته المخزنة مؤقتاً من الجهاز؟</string>
+    <string name="btn_delete">حذف</string>
+    <string name="btn_cancel">إلغاء</string>
+    <string name="btn_edit">تعديل</string>
+    <string name="http_supported_note">يدعم سيرفرات HTTP و HTTPS · البيانات مشفرة عبر Android Keystore</string>
+
+    <!-- Account Status -->
+    <string name="status_active">نشط</string>
+    <string name="status_expired">منتهي</string>
+    <string name="status_banned">محظور</string>
+    <string name="status_disabled">معطل</string>
+    <string name="status_unknown">غير معروف</string>
+    <string name="expiry_label">ينتهي في: %1$s</string>
+    <string name="expiry_unlimited">غير محدود</string>
+    <string name="max_connections">الاتصالات: %1$s / %2$s</string>
+    <string name="m3u_playlist_label">قائمة M3U</string>
+
+    <!-- Validation & Errors -->
+    <string name="err_profile_name_empty">يرجى إدخال اسم للحساب.</string>
+    <string name="err_server_url_empty">يرجى إدخال عنوان السيرفر.</string>
+    <string name="err_server_url_invalid">يجب أن يبدأ عنوان السيرفر بـ http:// أو https://</string>
+    <string name="err_username_empty">يرجى إدخال اسم المستخدم.</string>
+    <string name="err_password_empty">يرجى إدخال كلمة المرور.</string>
+    <string name="err_m3u_url_empty">يرجى إدخال رابط قائمة M3U.</string>
+    <string name="err_m3u_url_invalid">يجب أن يبدأ الرابط بـ http:// أو https://</string>
+    <string name="err_auth_failed">فشل تسجيل الدخول. تحقق من اسم المستخدم وكلمة المرور وعنوان السيرفر.</string>
+    <string name="err_account_expired">انتهت صلاحية هذا الاشتراك.</string>
+    <string name="err_account_inactive">حالة الحساب: %1$s. يرجى مراجعة مزود الخدمة.</string>
+    <string name="err_network_unreachable">تعذر الوصول للسيرفر. تحقق من العنوان والمنفذ واتصال الإنترنت.</string>
+    <string name="err_timeout">انتهت مهلة الاتصال بالسيرفر. حاول مرة أخرى.</string>
+    <string name="err_invalid_response">استجابة غير متوقعة من السيرفر. تأكد من دعم Xtream API.</string>
+    <string name="err_m3u_empty">لم يتم العثور على قنوات قابلة للتشغيل في قائمة M3U.</string>
+    <string name="err_http_code">أرجع السيرفر رمز الخطأ HTTP %1$d.</string>
+    <string name="err_generic">فشل الاتصال: %1$s</string>
+    <string name="err_playback_title">خطأ في التشغيل</string>
+    <string name="err_playback_retry">إعادة الاتصال</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_live_tv">البث المباشر</string>
+    <string name="nav_movies">أفلام</string>
+    <string name="nav_series">مسلسلات</string>
+    <string name="nav_favorites">المفضلة</string>
+    <string name="nav_accounts">الحسابات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="nav_logout">تسجيل الخروج</string>
+
+    <!-- Home -->
+    <string name="featured_sections">أقسام مميزة</string>
+    <string name="section_live_tv_sub">مباشر الآن</string>
+    <string name="section_movies_sub">أفلام</string>
+    <string name="section_series_sub">مسلسلات وحلقات</string>
+    <string name="section_favorites_sub">قنواتك المفضلة</string>
+    <string name="hero_title">مشاهدة احترافية بلا حدود</string>
+    <string name="hero_subtitle">تشغيل سريع للبث المباشر مع تشفير الحسابات وتخزين القوائم الكبيرة.</string>
+    <string name="hero_cta">مشاهدة الآن</string>
+    <string name="quick_channels">أحدث القنوات</string>
+    <string name="recent_channels">المشاهدة مؤخراً والمفضلة</string>
+    <string name="stat_channels">%1$d قناة</string>
+    <string name="stat_categories">%1$d تصنيف</string>
+    <string name="stat_favorites">%1$d مفضلة</string>
+    <string name="phase_two_title">قادم في المرحلة 2</string>
+    <string name="phase_two_desc">الأفلام والمسلسلات والمواسم والحلقات وإكمال المشاهدة ستتوفر في المرحلة الثانية مباشرة بعد البث المباشر.</string>
+
+    <!-- Live TV -->
+    <string name="live_tv_title">قنوات التلفزيون المباشر</string>
+    <string name="category_all">جميع القنوات</string>
+    <string name="category_favorites">المفضلة</string>
+    <string name="category_recent">شوهدت مؤخراً</string>
+    <string name="category_uncategorized">عام</string>
+    <string name="search_channels_hint">ابحث عن قناة…</string>
+    <string name="empty_channels_title">لا توجد قنوات</string>
+    <string name="empty_channels_desc">جرّب تصنيفاً آخر أو امسح البحث أو قم بتحديث القائمة.</string>
+    <string name="refresh_playlist">تحديث القائمة</string>
+    <string name="refreshing_playlist">جارٍ تحديث القنوات…</string>
+    <string name="playlist_synced">تم تحديث القائمة · %1$d قناة</string>
+    <string name="badge_live">مباشر</string>
+    <string name="channels_count">%1$d قناة</string>
+    <string name="toggle_favorite">إضافة/إزالة من المفضلة</string>
+    <string name="last_synced">آخر تحديث: %1$s</string>
+    <string name="clear_search">مسح البحث</string>
+
+    <!-- Player -->
+    <string name="player_loading">جارٍ الاتصال بالبث…</string>
+    <string name="player_reconnecting">إعادة الاتصال (%1$d/%2$d)…</string>
+    <string name="player_play">تشغيل</string>
+    <string name="player_pause">إيقاف مؤقت</string>
+    <string name="player_prev_channel">القناة السابقة</string>
+    <string name="player_next_channel">القناة التالية</string>
+    <string name="player_aspect_ratio">أبعاد الشاشة</string>
+    <string name="player_back">رجوع</string>
+    <string name="player_live_badge">مباشر</string>
+    <string name="player_channels_drawer">القنوات</string>
+    <string name="aspect_fit">ملاءمة</string>
+    <string name="aspect_fill">تكبير</string>
+    <string name="aspect_stretch">تمدد</string>
+    <string name="player_mute">كتم الصوت</string>
+    <string name="player_unmute">تشغيل الصوت</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_language">اللغة</string>
+    <string name="lang_english">English</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="settings_auto_login">تسجيل الدخول التلقائي</string>
+    <string name="settings_auto_login_desc">الدخول تلقائياً للحساب النشط عند فتح التطبيق</string>
+    <string name="settings_stream_format">صيغة البث المباشر</string>
+    <string name="format_ts">MPEG-TS (.ts)</string>
+    <string name="format_m3u8">HLS (.m3u8)</string>
+    <string name="settings_player_engine">مشغل الفيديو</string>
+    <string name="settings_player_engine_val">Media3 ExoPlayer (بدون NDK)</string>
+    <string name="settings_refresh_playlist">تحديث قائمة القنوات</string>
+    <string name="settings_security">تشفير البيانات</string>
+    <string name="settings_security_val">Android Keystore · AES-256-GCM</string>
+    <string name="settings_version">الإصدار</string>
+    <string name="settings_account_section">الحساب النشط</string>
+    <string name="settings_app_section">التطبيق</string>
+    <string name="settings_playback_section">التشغيل والتخزين المؤقت</string>
+
+    <!-- Movies & Series (Phase 2) -->
+    <string name="movies_title">الأفلام</string>
+    <string name="series_title">المسلسلات</string>
+    <string name="category_all_movies">جميع الأفلام</string>
+    <string name="category_all_series">جميع المسلسلات</string>
+    <string name="search_movies_hint">ابحث عن فيلم…</string>
+    <string name="search_series_hint">ابحث عن مسلسل…</string>
+    <string name="empty_movies_title">لا توجد أفلام</string>
+    <string name="empty_movies_desc">اضغط تحديث لتحميل الأفلام من مزود الخدمة أو جرّب تصنيفاً آخر.</string>
+    <string name="empty_series_title">لا توجد مسلسلات</string>
+    <string name="empty_series_desc">اضغط تحديث لتحميل المسلسلات من مزود الخدمة أو جرّب تصنيفاً آخر.</string>
+    <string name="movies_count">%1$d فيلم</string>
+    <string name="series_count">%1$d مسلسل</string>
+    <string name="continue_watching">إكمال المشاهدة</string>
+    <string name="recent_movies">أحدث الأفلام</string>
+    <string name="recent_series">أحدث المسلسلات</string>
+    <string name="btn_watch_now">مشاهدة الآن</string>
+    <string name="btn_resume">إكمال (%1$s)</string>
+    <string name="btn_play_from_start">من البداية</string>
+    <string name="label_plot">القصة</string>
+    <string name="label_cast">طاقم العمل</string>
+    <string name="label_director">المخرج</string>
+    <string name="label_genre">التصنيف</string>
+    <string name="label_seasons">المواسم</string>
+    <string name="label_season_num">الموسم %1$d</string>
+    <string name="label_episodes">الحلقات</string>
+    <string name="label_episode_short">ح%1$d</string>
+    <string name="label_no_episodes">لا توجد حلقات متاحة لهذا الموسم.</string>
+    <string name="loading_details">جارٍ تحميل التفاصيل…</string>
+    <string name="auto_next_title">الحلقة التالية خلال %1$d ث</string>
+    <string name="btn_play_next_now">تشغيل التالية</string>
+    <string name="rewind_10">ترجيع 10 ث</string>
+    <string name="forward_10">تقديم 10 ث</string>
+    <string name="syncing_movies">جارٍ تحميل الأفلام…</string>
+    <string name="syncing_series">جارٍ تحميل المسلسلات…</string>
+    <string name="vod_synced">تم تحميل %1$d فيلم · %2$d مسلسل</string>
+    <string name="stat_movies">%1$d فيلم</string>
+    <string name="stat_series">%1$d مسلسل</string>
+    <string name="btn_watch_trailer">مشاهدة التريلر</string>
+    <string name="btn_search_trailer">بحث عن التريلر</string>
+    <string name="btn_loading_trailer">جارٍ جلب التريلر…</string>
+    <string name="label_trailer">التريلر</string>
+    <string name="err_no_trailer_app">لا يوجد تطبيق متاح لفتح التريلر.</string>
+    <string name="player_quality">الجودة</string>
+    <string name="player_quality_auto">تلقائي</string>
+    <string name="player_audio">الصوت</string>
+    <string name="player_subtitles">الترجمة</string>
+    <string name="player_off">إيقاف</string>
+    <string name="player_speed">السرعة</string>
+    <string name="player_sleep_timer">مؤقت النوم</string>
+    <string name="player_sleep_minutes">%1$d د</string>
+    <string name="player_sleep_left">نوم %1$dد</string>
+    <string name="player_sleep_triggered">تم إيقاف التشغيل بواسطة مؤقت النوم.</string>
+    <string name="player_lock">قفل</string>
+    <string name="player_unlock">فتح القفل</string>
+    <string name="player_locked_hint">الشاشة مقفلة</string>
+    <string name="player_pip">صورة داخل صورة</string>
+    <string name="player_settings">الإعدادات</string>
+    <string name="player_episodes_drawer">الحلقات</string>
+    <string name="player_no_tracks">لا توجد مسارات إضافية متاحة</string>
+    <string name="player_brightness">السطوع</string>
+    <string name="player_volume">الصوت</string>
+    <string name="player_default_track">مسار %1$d</string>
+    <string name="exit_dialog_title">الخروج من رحال TV؟</string>
+    <string name="exit_dialog_message">هل أنت متأكد من أنك تريد إغلاق التطبيق؟</string>
+    <string name="exit_confirm">خروج</string>
+    <string name="trailer_loading">جارٍ تحميل التريلر…</string>
+    <string name="trailer_open_external">فتح في يوتيوب</string>
+    <string name="trailer_reload">إعادة تحميل</string>
+    <string name="trailer_web_mode">وضع الويب</string>
+    <string name="trailer_embed_mode">وضع المشغل</string>
+
+    <!-- TV Optimization & Remote -->
+    <string name="settings_show_logos">شعارات القنوات والملصقات</string>
+    <string name="settings_show_logos_desc">قم بإيقافها لتوفير الذاكرة وتسريع التمرير على الأجهزة الضعيفة</string>
+    <string name="logos_on">تشغيل</string>
+    <string name="logos_off">إيقاف</string>
+    <string name="press_back_again_exit">اضغط رجوع مرة أخرى للخروج</string>
+    <string name="added_to_favorites">تمت الإضافة إلى المفضلة</string>
+    <string name="removed_from_favorites">تمت الإزالة من المفضلة</string>
+    <string name="player_categories_drawer">التصنيفات</string>
+    <string name="player_channel_not_found">القناة رقم #%1$d غير موجودة</string>
+    <string name="player_remote_hint">OK: القنوات · يسار: التصنيفات · ▲▼/CH: تبديل · 0-9: رقم</string>
+    <string name="remote_list_hint">OK: تشغيل · ضغط مطول OK: مفضلة</string>
+    <string name="settings_player_engine_val_tv">Media3 ExoPlayer · فك تشفير عتادي · ذاكرة منخفضة</string>
+    <string name="btn_load_more">تحميل المزيد…</string>
+</resources>

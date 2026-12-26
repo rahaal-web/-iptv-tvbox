@@ -1,0 +1,351 @@
+package com.example.ui.main
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.LiveChannelEntity
+import com.example.data.local.MovieEntity
+import com.example.data.local.SeriesEntity
+import com.example.data.model.AccountProfile
+import com.example.ui.components.LanguageToggleChip
+import com.example.ui.components.RahaalBrandLogo
+import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.SectionFavEnd
+import com.example.ui.theme.SectionMoviesStart
+import com.example.ui.theme.SectionSeriesStart
+import com.example.ui.theme.SoftOrchid
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.remoteFocus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun HomeScreen(
+    account: AccountProfile?,
+    languageCode: String,
+    channelCount: Int,
+    movieCount: Int,
+    seriesCount: Int,
+    favoriteCount: Int,
+    recentChannels: List<LiveChannelEntity>,
+    favoriteChannels: List<LiveChannelEntity>,
+    continueMovies: List<MovieEntity>,
+    recentMovies: List<MovieEntity>,
+    recentSeries: List<SeriesEntity>,
+    isRefreshing: Boolean,
+    showLogos: Boolean,
+    initialScrollPosition: SavedScrollPosition,
+    onSaveScrollPosition: (SavedScrollPosition) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onNavigate: (MainDestination) -> Unit,
+    onPlayChannel: (LiveChannelEntity) -> Unit,
+    onToggleFavorite: (LiveChannelEntity) -> Unit,
+    onOpenMovie: (MovieEntity) -> Unit,
+    onToggleMovieFavorite: (MovieEntity) -> Unit,
+    onOpenSeries: (SeriesEntity) -> Unit,
+    onToggleSeriesFavorite: (SeriesEntity) -> Unit,
+) {
+    val clockText = remember {
+        SimpleDateFormat("HH:mm · EEE, d MMM", Locale.getDefault()).format(Date())
+    }
+    val listState = rememberPersistentLazyListState(
+        initial = initialScrollPosition,
+        itemCount = 20,
+        onSave = onSaveScrollPosition,
+    )
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    RahaalBrandLogo(
+                        iconSize = 36.dp,
+                        showWordmark = true,
+                        compactHorizontal = true,
+                    )
+                    Column {
+                        Text(
+                            text = account?.profileName ?: stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = clockText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    var searchFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = { onNavigate(MainDestination.LIVE_TV) },
+                        modifier = Modifier
+                            .onFocusChanged { searchFocused = it.isFocused }
+                            .remoteFocus(focused = searchFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("home_search_button"),
+                    ) {
+                        Icon(Icons.Rounded.Search, stringResource(R.string.search_channels_hint), tint = TextPrimary)
+                    }
+                    var refreshFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !isRefreshing,
+                        modifier = Modifier
+                            .onFocusChanged { refreshFocused = it.isFocused }
+                            .remoteFocus(focused = refreshFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("home_refresh_button"),
+                    ) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = SoftOrchid, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_playlist), tint = TextPrimary)
+                        }
+                    }
+                    LanguageToggleChip(currentLanguage = languageCode, onToggle = onLanguageChange)
+                    var settingsFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .onFocusChanged { settingsFocused = it.isFocused }
+                            .remoteFocus(focused = settingsFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("home_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.nav_settings),
+                            tint = TextPrimary,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Star, null, tint = NeonMagenta, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.featured_sections), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FeaturedSectionCard(
+                    title = stringResource(R.string.nav_live_tv),
+                    subtitle = stringResource(R.string.section_live_tv_sub),
+                    icon = Icons.Rounded.LiveTv,
+                    backgroundColor = ElectricPurple,
+                    badgeText = "$channelCount",
+                    onClick = { onNavigate(MainDestination.LIVE_TV) },
+                    modifier = Modifier.weight(1f).testTag("section_card_live_tv"),
+                )
+                FeaturedSectionCard(
+                    title = stringResource(R.string.nav_movies),
+                    subtitle = stringResource(R.string.section_movies_sub),
+                    icon = Icons.Rounded.Movie,
+                    backgroundColor = SectionMoviesStart,
+                    badgeText = "$movieCount",
+                    onClick = { onNavigate(MainDestination.MOVIES) },
+                    modifier = Modifier.weight(1f).testTag("section_card_movies"),
+                )
+                FeaturedSectionCard(
+                    title = stringResource(R.string.nav_series),
+                    subtitle = stringResource(R.string.section_series_sub),
+                    icon = Icons.Rounded.VideoLibrary,
+                    backgroundColor = SectionSeriesStart,
+                    badgeText = "$seriesCount",
+                    onClick = { onNavigate(MainDestination.SERIES) },
+                    modifier = Modifier.weight(1f).testTag("section_card_series"),
+                )
+                FeaturedSectionCard(
+                    title = stringResource(R.string.nav_favorites),
+                    subtitle = stringResource(R.string.section_favorites_sub),
+                    icon = Icons.Rounded.Favorite,
+                    backgroundColor = SectionFavEnd,
+                    badgeText = "$favoriteCount",
+                    onClick = { onNavigate(MainDestination.FAVORITES) },
+                    modifier = Modifier.weight(1f).testTag("section_card_favorites"),
+                )
+            }
+        }
+
+        if (continueMovies.isNotEmpty()) {
+            item {
+                SectionRowHeader(stringResource(R.string.continue_watching)) {
+                    onNavigate(MainDestination.MOVIES)
+                }
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(continueMovies, key = { it.streamId }) { movie ->
+                        val prog = if (movie.durationMs > 0L && movie.resumePositionMs > 0L) {
+                            (movie.resumePositionMs.toFloat() / movie.durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else null
+                        PosterCard(
+                            title = movie.name,
+                            posterUrl = movie.streamIcon,
+                            rating = movie.rating,
+                            isFavorite = movie.isFavorite,
+                            tag = "continue_movie_${movie.streamId}",
+                            progressFraction = prog,
+                            showLogos = showLogos,
+                            onClick = { onOpenMovie(movie) },
+                            onToggleFavorite = { onToggleMovieFavorite(movie) },
+                            modifier = Modifier.width(126.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (recentMovies.isNotEmpty()) {
+            item {
+                SectionRowHeader(stringResource(R.string.recent_movies)) {
+                    onNavigate(MainDestination.MOVIES)
+                }
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recentMovies, key = { it.streamId }) { movie ->
+                        PosterCard(
+                            title = movie.name,
+                            posterUrl = movie.streamIcon,
+                            rating = movie.rating,
+                            isFavorite = movie.isFavorite,
+                            tag = "home_movie_${movie.streamId}",
+                            showLogos = showLogos,
+                            onClick = { onOpenMovie(movie) },
+                            onToggleFavorite = { onToggleMovieFavorite(movie) },
+                            modifier = Modifier.width(126.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (recentSeries.isNotEmpty()) {
+            item {
+                SectionRowHeader(stringResource(R.string.recent_series)) {
+                    onNavigate(MainDestination.SERIES)
+                }
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recentSeries, key = { it.seriesId }) { series ->
+                        PosterCard(
+                            title = series.name,
+                            posterUrl = series.cover,
+                            rating = series.rating,
+                            isFavorite = series.isFavorite,
+                            subtitle = series.releaseDate.takeIf { it.isNotBlank() }?.take(4),
+                            tag = "home_series_${series.seriesId}",
+                            showLogos = showLogos,
+                            onClick = { onOpenSeries(series) },
+                            onToggleFavorite = { onToggleSeriesFavorite(series) },
+                            modifier = Modifier.width(126.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        val quickList = (recentChannels + favoriteChannels).distinctBy { it.streamId }.take(12)
+        if (quickList.isNotEmpty()) {
+            item {
+                SectionRowHeader(stringResource(R.string.recent_channels)) {
+                    onNavigate(MainDestination.LIVE_TV)
+                }
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(quickList, key = { it.streamId }) { channel ->
+                        ChannelCard(
+                            channel = channel,
+                            showLogos = showLogos,
+                            onClick = { onPlayChannel(channel) },
+                            onToggleFavorite = { onToggleFavorite(channel) },
+                            modifier = Modifier.width(180.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionRowHeader(title: String, onSeeAll: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+        TextButton(
+            onClick = onSeeAll,
+            modifier = Modifier
+                .onFocusChanged { focused = it.isFocused }
+                .remoteFocus(focused = focused, shape = RoundedCornerShape(10.dp)),
+        ) {
+            Text(stringResource(R.string.category_all), color = SoftOrchid)
+        }
+    }
+}

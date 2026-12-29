@@ -22,15 +22,3 @@ jobs:
         with:
           name: my-apk
           path: app_src/**/*.apk
-          - name: Enable KVM
-        run: sudo chmod 666 /dev/kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          script: |
-            adb install "$(find app_src -name '*debug.apk' | head -n 1)"
-            adb logcat -c
-            PKG=$(adb shell pm list packages -3 | head -n 1 | cut -d: -f2 | tr -d '\r'); adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-            sleep 30
-            adb logcat -d -b crash

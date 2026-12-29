@@ -42,6 +42,11 @@ class IptvRepository(
     private val sessionCredentials = ConcurrentHashMap<Long, DecryptedCredentials>()
 
     val okHttpClient get() = networkClient.okHttpClient
+    val lastSpeedSample get() = networkClient.lastSpeedSample
+    val totalNetworkRetries get() = networkClient.totalRetries
+
+    suspend fun measureDownloadSpeed(targetUrl: String? = null) =
+        networkClient.measureDownloadSpeed(targetUrl)
 
     // Accounts
     fun observeAccounts(): Flow<List<AccountProfile>> =
@@ -884,6 +889,12 @@ class IptvRepository(
             val entity = accountDao.getAccountById(accountId) ?: return@withContext null
             val creds = getCredentials(entity) ?: return@withContext null
             networkClient.buildXtreamLiveUrl(entity.serverUrl, creds.username, creds.password, channel.streamId, format.ext)
+        }
+
+    suspend fun getLiveCategoryName(accountId: Long, categoryId: String): String? =
+        withContext(Dispatchers.IO) {
+            if (categoryId.isBlank()) return@withContext null
+            liveDao.getCategoryName(accountId, categoryId)
         }
 
     suspend fun buildMoviePlaybackUrl(accountId: Long, movie: MovieEntity, overrideExt: String? = null): String? =

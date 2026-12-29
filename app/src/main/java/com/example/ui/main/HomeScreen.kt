@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,6 +91,9 @@ fun HomeScreen(
     onToggleMovieFavorite: (MovieEntity) -> Unit,
     onOpenSeries: (SeriesEntity) -> Unit,
     onToggleSeriesFavorite: (SeriesEntity) -> Unit,
+    lastFocusedHomeDest: MainDestination = MainDestination.LIVE_TV,
+    onSaveLastFocusedDest: (MainDestination) -> Unit = {},
+    onOpenRemoteGuide: () -> Unit = {},
 ) {
     val clockText = remember {
         SimpleDateFormat("HH:mm · EEE, d MMM", Locale.getDefault()).format(Date())
@@ -100,10 +104,19 @@ fun HomeScreen(
         onSave = onSaveScrollPosition,
     )
     val liveSectionFocus = remember { FocusRequester() }
+    val moviesSectionFocus = remember { FocusRequester() }
+    val seriesSectionFocus = remember { FocusRequester() }
+    val favSectionFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(40)
-        runCatching { liveSectionFocus.requestFocus() }
+        val target = when (lastFocusedHomeDest) {
+            MainDestination.MOVIES -> moviesSectionFocus
+            MainDestination.SERIES -> seriesSectionFocus
+            MainDestination.FAVORITES -> favSectionFocus
+            else -> liveSectionFocus
+        }
+        runCatching { target.requestFocus() }
     }
 
     LazyColumn(
@@ -169,6 +182,20 @@ fun HomeScreen(
                             Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_playlist), tint = TextPrimary)
                         }
                     }
+                    var guideFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onOpenRemoteGuide,
+                        modifier = Modifier
+                            .onFocusChanged { guideFocused = it.isFocused }
+                            .remoteFocus(focused = guideFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("home_remote_guide_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SettingsRemote,
+                            contentDescription = stringResource(R.string.remote_guide_title),
+                            tint = TextPrimary,
+                        )
+                    }
                     LanguageToggleChip(currentLanguage = languageCode, onToggle = onLanguageChange)
                     var settingsFocused by remember { mutableStateOf(false) }
                     IconButton(
@@ -203,10 +230,14 @@ fun HomeScreen(
                     icon = Icons.Rounded.LiveTv,
                     backgroundColor = ElectricPurple,
                     badgeText = "$channelCount",
-                    onClick = { onNavigate(MainDestination.LIVE_TV) },
+                    onClick = {
+                        onSaveLastFocusedDest(MainDestination.LIVE_TV)
+                        onNavigate(MainDestination.LIVE_TV)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(liveSectionFocus)
+                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.LIVE_TV) }
                         .testTag("section_card_live_tv"),
                 )
                 FeaturedSectionCard(
@@ -215,8 +246,15 @@ fun HomeScreen(
                     icon = Icons.Rounded.Movie,
                     backgroundColor = SectionMoviesStart,
                     badgeText = "$movieCount",
-                    onClick = { onNavigate(MainDestination.MOVIES) },
-                    modifier = Modifier.weight(1f).testTag("section_card_movies"),
+                    onClick = {
+                        onSaveLastFocusedDest(MainDestination.MOVIES)
+                        onNavigate(MainDestination.MOVIES)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(moviesSectionFocus)
+                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.MOVIES) }
+                        .testTag("section_card_movies"),
                 )
                 FeaturedSectionCard(
                     title = stringResource(R.string.nav_series),
@@ -224,8 +262,15 @@ fun HomeScreen(
                     icon = Icons.Rounded.VideoLibrary,
                     backgroundColor = SectionSeriesStart,
                     badgeText = "$seriesCount",
-                    onClick = { onNavigate(MainDestination.SERIES) },
-                    modifier = Modifier.weight(1f).testTag("section_card_series"),
+                    onClick = {
+                        onSaveLastFocusedDest(MainDestination.SERIES)
+                        onNavigate(MainDestination.SERIES)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(seriesSectionFocus)
+                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.SERIES) }
+                        .testTag("section_card_series"),
                 )
                 FeaturedSectionCard(
                     title = stringResource(R.string.nav_favorites),
@@ -233,8 +278,15 @@ fun HomeScreen(
                     icon = Icons.Rounded.Favorite,
                     backgroundColor = SectionFavEnd,
                     badgeText = "$favoriteCount",
-                    onClick = { onNavigate(MainDestination.FAVORITES) },
-                    modifier = Modifier.weight(1f).testTag("section_card_favorites"),
+                    onClick = {
+                        onSaveLastFocusedDest(MainDestination.FAVORITES)
+                        onNavigate(MainDestination.FAVORITES)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(favSectionFocus)
+                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.FAVORITES) }
+                        .testTag("section_card_favorites"),
                 )
             }
         }

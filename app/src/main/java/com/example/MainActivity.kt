@@ -24,7 +24,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.preferences.AppPrefsState
 import com.example.core.preferences.AspectRatioMode
+import com.example.core.preferences.BufferPreset
+import com.example.core.preferences.DecoderMode
 import com.example.core.preferences.StreamFormat
+import com.example.core.preferences.SubtitleSize
 import com.example.core.util.ResolvedTrailer
 import com.example.data.local.LiveChannelEntity
 import com.example.data.local.MovieEntity
@@ -96,7 +99,11 @@ class MainActivity : ComponentActivity() {
             val prefs by appContainer.preferences.state.collectAsStateWithLifecycle(initialValue = AppPrefsState())
             val mainVm: MainViewModel = viewModel(factory = MainViewModel.Factory(appContainer.repository))
 
-            RahaalTvTheme(languageCode = prefs.languageCode, isTv = isTv) {
+            RahaalTvTheme(
+                languageCode = prefs.languageCode,
+                isTv = isTv,
+                lowEndMode = prefs.lowEndMode,
+            ) {
                 RahaalRootApp(
                     container = appContainer,
                     mainViewModel = mainVm,
@@ -105,6 +112,12 @@ class MainActivity : ComponentActivity() {
                     streamFormat = prefs.streamFormat,
                     aspectRatioMode = prefs.aspectRatioMode,
                     lastLiveCategoryId = prefs.lastLiveCategoryId,
+                    lastLiveChannelId = prefs.lastLiveChannelId,
+                    bufferPreset = prefs.bufferPreset,
+                    decoderMode = prefs.decoderMode,
+                    subtitleSize = prefs.subtitleSize,
+                    autoNextEpisode = prefs.autoNextEpisode,
+                    skipIntroSeconds = prefs.skipIntroSeconds,
                     isTv = isTv,
                 )
             }
@@ -135,19 +148,28 @@ private fun RahaalRootApp(
     streamFormat: StreamFormat,
     aspectRatioMode: AspectRatioMode,
     lastLiveCategoryId: String,
+    lastLiveChannelId: String,
+    bufferPreset: BufferPreset,
+    decoderMode: DecoderMode,
+    subtitleSize: SubtitleSize,
+    autoNextEpisode: Boolean,
+    skipIntroSeconds: Int,
     isTv: Boolean,
 ) {
     var rootScreen by remember { mutableStateOf<RootScreen>(RootScreen.Splash) }
+    var cachedAccountId by remember { mutableStateOf(-1L) }
 
     // Instant startup from Room cache (no artificial splash delay)
     LaunchedEffect(Unit) {
         val autoAccount = container.repository.getAutoLoginAccount()
         rootScreen = if (autoAccount != null) {
+            cachedAccountId = autoAccount.id
             RootScreen.Main
         } else {
             RootScreen.Login(fromMain = false)
         }
     }
+    val effectiveAccountId = if (activeAccountId > 0L) activeAccountId else cachedAccountId
 
     when (val screen = rootScreen) {
         RootScreen.Splash -> {
@@ -176,23 +198,29 @@ private fun RahaalRootApp(
                 viewModel = mainViewModel,
                 isTv = isTv,
                 onPlayChannel = { channel, _ ->
-                    if (activeAccountId > 0L) {
+                    if (effectiveAccountId > 0L) {
+                        if (lastLiveChannelId.isNotBlank() && lastLiveChannelId != channel.streamId) {
+                            mainViewModel.setPreviousLiveChannel(lastLiveChannelId)
+                        }
                         val catId = mainViewModel.selectedCategoryId.value.ifBlank { lastLiveCategoryId }
-                        rootScreen = RootScreen.LivePlayer(activeAccountId, channel, catId)
+                        rootScreen = RootScreen.LivePlayer(effectiveAccountId, channel, catId)
                     }
                 },
                 onOpenMovie = { movie ->
-                    if (activeAccountId > 0L) {
-                        rootScreen = RootScreen.MovieDetail(activeAccountId, movie)
+                    if (effectiveAccountId > 0L) {
+                        rootScreen = RootScreen.MovieDetail(effectiveAccountId, movie)
                     }
                 },
                 onOpenSeries = { series ->
-                    if (activeAccountId > 0L) {
-                        rootScreen = RootScreen.SeriesDetail(activeAccountId, series)
+                    if (effectiveAccountId > 0L) {
+                        rootScreen = RootScreen.SeriesDetail(effectiveAccountId, series)
                     }
                 },
                 onManageAccounts = { rootScreen = RootScreen.Login(fromMain = true) },
-                onSignedOut = { rootScreen = RootScreen.Login(fromMain = false) },
+                onSignedOut = {
+                    cachedAccountId = -1L
+                    rootScreen = RootScreen.Login(fromMain = false)
+                },
             )
         }
 
@@ -208,6 +236,10 @@ private fun RahaalRootApp(
                 onAspectRatioChange = mainViewModel::setAspectRatio,
                 onToggleFavorite = mainViewModel::toggleFavorite,
                 onBack = { rootScreen = RootScreen.Main },
+                bufferPreset = bufferPreset,
+                decoderMode = decoderMode,
+                subtitleSize = subtitleSize,
+                onSubtitleSizeChange = mainViewModel::setSubtitleSize,
             )
         }
 
@@ -284,6 +316,12 @@ private fun RahaalRootApp(
                 repository = container.repository,
                 onAspectRatioChange = mainViewModel::setAspectRatio,
                 onBack = { rootScreen = screen.returnTo },
+                bufferPreset = bufferPreset,
+                decoderMode = decoderMode,
+                subtitleSize = subtitleSize,
+                autoNextEpisode = autoNextEpisode,
+                skipIntroSeconds = skipIntroSeconds,
+                onSubtitleSizeChange = mainViewModel::setSubtitleSize,
             )
         }
 

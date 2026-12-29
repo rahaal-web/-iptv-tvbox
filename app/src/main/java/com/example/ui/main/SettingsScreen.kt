@@ -22,14 +22,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
@@ -64,20 +70,31 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.clearImageCacheOnly
 import com.example.computeImageCacheBytes
+import com.example.core.preferences.BufferPreset
+import com.example.core.preferences.ColorButtonAction
+import com.example.core.preferences.ColorButtonKey
+import com.example.core.preferences.DecoderMode
+import com.example.core.preferences.SKIP_INTRO_OPTIONS_SEC
 import com.example.core.preferences.StreamFormat
+import com.example.core.preferences.SubtitleSize
+import com.example.getImageCacheLimitBytes
 import kotlinx.coroutines.launch
 import com.example.data.model.AccountProfile
 import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.RahaalBrandLogo
+import com.example.ui.components.colorButtonActionLabel
 import com.example.ui.components.formatExpiryDate
 import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CardSurfaceHigh
 import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.EmeraldLive
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PurpleGlow
+import com.example.ui.theme.RoseLive
 import com.example.ui.theme.SoftOrchid
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -90,15 +107,34 @@ fun SettingsScreen(
     languageCode: String,
     streamFormat: StreamFormat,
     showLogos: Boolean,
+    lowEndMode: Boolean,
+    colorRedAction: ColorButtonAction,
+    colorGreenAction: ColorButtonAction,
+    colorYellowAction: ColorButtonAction,
+    colorBlueAction: ColorButtonAction,
     isRefreshing: Boolean,
     onBack: () -> Unit,
     onLanguageChange: (String) -> Unit,
     onStreamFormatChange: (StreamFormat) -> Unit,
     onShowLogosChange: (Boolean) -> Unit,
+    onLowEndModeChange: (Boolean) -> Unit,
+    onColorButtonActionChange: (ColorButtonKey, ColorButtonAction) -> Unit,
+    onOpenRemoteGuide: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onAutoLoginChange: (Boolean) -> Unit,
     onRefreshPlaylist: () -> Unit,
     onManageAccounts: () -> Unit,
     onSignOut: () -> Unit,
+    bufferPreset: BufferPreset = BufferPreset.FAST,
+    decoderMode: DecoderMode = DecoderMode.AUTO,
+    subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
+    autoNextEpisode: Boolean = true,
+    skipIntroSeconds: Int = 85,
+    onBufferPresetChange: (BufferPreset) -> Unit = {},
+    onDecoderModeChange: (DecoderMode) -> Unit = {},
+    onSubtitleSizeChange: (SubtitleSize) -> Unit = {},
+    onAutoNextEpisodeChange: (Boolean) -> Unit = {},
+    onSkipIntroSecondsChange: (Int) -> Unit = {},
 ) {
     val unlimited = stringResource(R.string.expiry_unlimited)
     val context = LocalContext.current
@@ -273,6 +309,75 @@ fun SettingsScreen(
                     },
                 )
 
+                val cacheLimitMb = (getImageCacheLimitBytes(lowEndMode) / (1024L * 1024L)).toInt()
+                SettingsRowCard(
+                    icon = Icons.Rounded.Memory,
+                    title = stringResource(R.string.settings_low_end_mode),
+                    value = stringResource(R.string.settings_low_end_mode_desc, cacheLimitMb),
+                    onClick = { onLowEndModeChange(!lowEndMode) },
+                    trailing = {
+                        Switch(
+                            checked = lowEndMode,
+                            onCheckedChange = onLowEndModeChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = ElectricPurple,
+                            ),
+                        )
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Speed,
+                    title = stringResource(R.string.settings_diagnostics),
+                    value = stringResource(R.string.settings_diagnostics_desc),
+                    onClick = onOpenDiagnostics,
+                    trailing = {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = PurpleGlow)
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.SettingsRemote,
+                    title = stringResource(R.string.settings_remote_guide),
+                    value = stringResource(R.string.settings_remote_guide_desc),
+                    onClick = onOpenRemoteGuide,
+                    trailing = {
+                        Icon(Icons.Rounded.SettingsRemote, contentDescription = null, tint = PurpleGlow)
+                    },
+                )
+
+                // Customizable Color Buttons (Red, Green, Yellow, Blue)
+                SettingsRowCard(
+                    icon = Icons.Rounded.SettingsRemote,
+                    title = stringResource(R.string.settings_color_buttons),
+                    value = stringResource(R.string.settings_color_buttons_desc),
+                )
+                ColorButtonRow(
+                    dotColor = RoseLive,
+                    buttonName = stringResource(R.string.color_btn_red),
+                    action = colorRedAction,
+                    onCycle = { onColorButtonActionChange(ColorButtonKey.RED, colorRedAction.next()) },
+                )
+                ColorButtonRow(
+                    dotColor = EmeraldLive,
+                    buttonName = stringResource(R.string.color_btn_green),
+                    action = colorGreenAction,
+                    onCycle = { onColorButtonActionChange(ColorButtonKey.GREEN, colorGreenAction.next()) },
+                )
+                ColorButtonRow(
+                    dotColor = AmberGold,
+                    buttonName = stringResource(R.string.color_btn_yellow),
+                    action = colorYellowAction,
+                    onCycle = { onColorButtonActionChange(ColorButtonKey.YELLOW, colorYellowAction.next()) },
+                )
+                ColorButtonRow(
+                    dotColor = androidx.compose.ui.graphics.Color(0xFF3B82F6),
+                    buttonName = stringResource(R.string.color_btn_blue),
+                    action = colorBlueAction,
+                    onCycle = { onColorButtonActionChange(ColorButtonKey.BLUE, colorBlueAction.next()) },
+                )
+
                 SettingsRowCard(
                     icon = Icons.Rounded.Tune,
                     title = stringResource(R.string.settings_stream_format),
@@ -290,6 +395,125 @@ fun SettingsScreen(
                                 onClick = { onStreamFormatChange(StreamFormat.TS) },
                             )
                         }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Speed,
+                    title = stringResource(R.string.settings_buffer_preset),
+                    value = stringResource(
+                        when (bufferPreset) {
+                            BufferPreset.FAST -> R.string.buffer_fast_desc
+                            BufferPreset.BALANCED -> R.string.buffer_balanced_desc
+                            BufferPreset.STABLE -> R.string.buffer_stable_desc
+                        }
+                    ),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.buffer_fast),
+                                selected = bufferPreset == BufferPreset.FAST,
+                                onClick = { onBufferPresetChange(BufferPreset.FAST) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.buffer_balanced),
+                                selected = bufferPreset == BufferPreset.BALANCED,
+                                onClick = { onBufferPresetChange(BufferPreset.BALANCED) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.buffer_stable),
+                                selected = bufferPreset == BufferPreset.STABLE,
+                                onClick = { onBufferPresetChange(BufferPreset.STABLE) },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Memory,
+                    title = stringResource(R.string.settings_decoder_mode),
+                    value = stringResource(
+                        when (decoderMode) {
+                            DecoderMode.AUTO -> R.string.decoder_auto_desc
+                            DecoderMode.HARDWARE -> R.string.decoder_hw_desc
+                            DecoderMode.SOFTWARE -> R.string.decoder_sw_desc
+                        }
+                    ),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.decoder_auto),
+                                selected = decoderMode == DecoderMode.AUTO,
+                                onClick = { onDecoderModeChange(DecoderMode.AUTO) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.decoder_hw),
+                                selected = decoderMode == DecoderMode.HARDWARE,
+                                onClick = { onDecoderModeChange(DecoderMode.HARDWARE) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.decoder_sw),
+                                selected = decoderMode == DecoderMode.SOFTWARE,
+                                onClick = { onDecoderModeChange(DecoderMode.SOFTWARE) },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.ClosedCaption,
+                    title = stringResource(R.string.settings_subtitle_size),
+                    value = stringResource(R.string.settings_subtitle_size_desc),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SubtitleSize.entries.forEach { sz ->
+                                MiniSegmentChip(
+                                    label = when (sz) {
+                                        SubtitleSize.SMALL -> "S"
+                                        SubtitleSize.NORMAL -> "M"
+                                        SubtitleSize.LARGE -> "L"
+                                        SubtitleSize.XLARGE -> "XL"
+                                    },
+                                    selected = subtitleSize == sz,
+                                    onClick = { onSubtitleSizeChange(sz) },
+                                )
+                            }
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.SkipNext,
+                    title = stringResource(R.string.settings_auto_next_ep),
+                    value = stringResource(R.string.settings_auto_next_ep_desc),
+                    onClick = { onAutoNextEpisodeChange(!autoNextEpisode) },
+                    trailing = {
+                        Switch(
+                            checked = autoNextEpisode,
+                            onCheckedChange = onAutoNextEpisodeChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = ElectricPurple,
+                            ),
+                        )
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.FastForward,
+                    title = stringResource(R.string.settings_skip_intro_sec),
+                    value = stringResource(R.string.settings_skip_intro_sec_desc, skipIntroSeconds),
+                    onClick = {
+                        val idx = SKIP_INTRO_OPTIONS_SEC.indexOf(skipIntroSeconds)
+                        val nextSec = SKIP_INTRO_OPTIONS_SEC[(idx + 1) % SKIP_INTRO_OPTIONS_SEC.size]
+                        onSkipIntroSecondsChange(nextSec)
+                    },
+                    trailing = {
+                        Text(
+                            text = "${skipIntroSeconds}s",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = SoftOrchid,
+                        )
                     },
                 )
 
@@ -495,6 +719,59 @@ private fun MiniSegmentChip(
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = if (selected) PureWhite else TextSecondary,
             )
+        }
+    }
+}
+
+@Composable
+private fun ColorButtonRow(
+    dotColor: androidx.compose.ui.graphics.Color,
+    buttonName: String,
+    action: ColorButtonAction,
+    onCycle: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        color = CardSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .remoteFocus(focused, shape, 1.dp, BorderSubtle)
+            .clip(shape)
+            .clickable(onClick = onCycle),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .background(dotColor, androidx.compose.foundation.shape.CircleShape)
+            )
+            Text(
+                text = buttonName,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                color = CardSurfaceHigh,
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text(
+                    text = colorButtonActionLabel(action),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = SoftOrchid,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
     }
 }

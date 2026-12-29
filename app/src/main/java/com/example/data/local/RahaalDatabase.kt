@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SeriesEntity::class,
         EpisodeProgressEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class RahaalDatabase : RoomDatabase() {
@@ -139,6 +139,22 @@ abstract class RahaalDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_categories_accountId_sortOrder_name` ON `live_categories` (`accountId`, `sortOrder`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_channels_accountId_name` ON `live_channels` (`accountId`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_channels_accountId_categoryId_num` ON `live_channels` (`accountId`, `categoryId`, `num`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_movie_categories_accountId_sortOrder_name` ON `movie_categories` (`accountId`, `sortOrder`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_movies_accountId_name` ON `movies` (`accountId`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_movies_accountId_num` ON `movies` (`accountId`, `num`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_movies_accountId_addedAt` ON `movies` (`accountId`, `addedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_series_categories_accountId_sortOrder_name` ON `series_categories` (`accountId`, `sortOrder`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_series_accountId_name` ON `series` (`accountId`, `name`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_series_accountId_num` ON `series` (`accountId`, `num`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_series_accountId_lastModified` ON `series` (`accountId`, `lastModified`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: RahaalDatabase? = null
 
@@ -149,9 +165,8 @@ abstract class RahaalDatabase : RoomDatabase() {
                     RahaalDatabase::class.java,
                     "rahaal_tv.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

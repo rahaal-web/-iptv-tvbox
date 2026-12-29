@@ -25,7 +25,10 @@ data class AccountEntity(
 
 @Entity(
     tableName = "live_categories",
-    primaryKeys = ["accountId", "categoryId"]
+    primaryKeys = ["accountId", "categoryId"],
+    indices = [
+        Index(value = ["accountId", "sortOrder", "name"]),
+    ]
 )
 data class LiveCategoryEntity(
     val accountId: Long,
@@ -43,6 +46,8 @@ data class LiveCategoryEntity(
         Index(value = ["accountId", "isFavorite"]),
         Index(value = ["accountId", "lastWatchedAt"]),
         Index(value = ["accountId", "num"]),
+        Index(value = ["accountId", "name"]),
+        Index(value = ["accountId", "categoryId", "num"]),
     ]
 )
 data class LiveChannelEntity(
@@ -62,7 +67,10 @@ data class LiveChannelEntity(
 
 @Entity(
     tableName = "movie_categories",
-    primaryKeys = ["accountId", "categoryId"]
+    primaryKeys = ["accountId", "categoryId"],
+    indices = [
+        Index(value = ["accountId", "sortOrder", "name"]),
+    ]
 )
 data class MovieCategoryEntity(
     val accountId: Long,
@@ -79,6 +87,9 @@ data class MovieCategoryEntity(
         Index(value = ["accountId", "categoryId"]),
         Index(value = ["accountId", "isFavorite"]),
         Index(value = ["accountId", "lastWatchedAt"]),
+        Index(value = ["accountId", "name"]),
+        Index(value = ["accountId", "num"]),
+        Index(value = ["accountId", "addedAt"]),
     ]
 )
 data class MovieEntity(
@@ -101,7 +112,10 @@ data class MovieEntity(
 
 @Entity(
     tableName = "series_categories",
-    primaryKeys = ["accountId", "categoryId"]
+    primaryKeys = ["accountId", "categoryId"],
+    indices = [
+        Index(value = ["accountId", "sortOrder", "name"]),
+    ]
 )
 data class SeriesCategoryEntity(
     val accountId: Long,
@@ -118,6 +132,9 @@ data class SeriesCategoryEntity(
         Index(value = ["accountId", "categoryId"]),
         Index(value = ["accountId", "isFavorite"]),
         Index(value = ["accountId", "lastWatchedAt"]),
+        Index(value = ["accountId", "name"]),
+        Index(value = ["accountId", "num"]),
+        Index(value = ["accountId", "lastModified"]),
     ]
 )
 data class SeriesEntity(

@@ -78,14 +78,19 @@ fun PosterCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lowEndMode = com.example.ui.theme.LocalLowEndMode.current
     var focused by remember { mutableStateOf(false) }
     val posterShape = RoundedCornerShape(14.dp)
 
-    val imageRequest = remember(posterUrl, showLogos) {
+    val imageRequest = remember(posterUrl, showLogos, lowEndMode) {
         if (showLogos && posterUrl.isNotBlank()) {
+            val dm = context.resources.displayMetrics
+            val scale = if (lowEndMode) 0.72f else 1.0f
+            val w = (132f * dm.density * scale).toInt().coerceIn(72, if (lowEndMode) 144 else 220)
+            val h = (140f * dm.density * scale).toInt().coerceIn(72, if (lowEndMode) 160 else 240)
             ImageRequest.Builder(context)
                 .data(posterUrl)
-                .size(200, 240)
+                .size(w, h)
                 .precision(Precision.INEXACT)
                 .bitmapConfig(Bitmap.Config.RGB_565)
                 .allowHardware(false)

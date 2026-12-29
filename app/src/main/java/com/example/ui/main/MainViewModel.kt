@@ -5,7 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.preferences.AppPrefsState
 import com.example.core.preferences.AspectRatioMode
+import com.example.core.preferences.BufferPreset
+import com.example.core.preferences.ColorButtonAction
+import com.example.core.preferences.ColorButtonKey
+import com.example.core.preferences.DecoderMode
 import com.example.core.preferences.StreamFormat
+import com.example.core.preferences.SubtitleSize
 import com.example.data.local.EpisodeProgressEntity
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
@@ -40,9 +45,11 @@ const val CAT_RECENT = "__RECENT__"
 
 const val PAGE_SIZE_CATEGORIES = 40
 const val PAGE_SIZE_ITEMS = 40
+const val PAGE_SIZE_ITEMS_LOW_END = 30
+const val BACKGROUND_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
 enum class MainDestination {
-    HOME, LIVE_TV, MOVIES, SERIES, FAVORITES, SETTINGS
+    HOME, LIVE_TV, MOVIES, SERIES, FAVORITES, SETTINGS, DIAGNOSTICS
 }
 
 sealed interface MainEvent {
@@ -133,13 +140,19 @@ class MainViewModel(
     var movieCategoriesScrollPos: SavedScrollPosition = SavedScrollPosition()
     var seriesGridScrollPos: SavedScrollPosition = SavedScrollPosition()
     var seriesCategoriesScrollPos: SavedScrollPosition = SavedScrollPosition()
+    var lastFocusedHomeDest: MainDestination = MainDestination.LIVE_TV
+    var requestOpenSearchOnNextFrame: Boolean = false
 
     private val _events = MutableSharedFlow<MainEvent>()
     val events: SharedFlow<MainEvent> = _events
 
     private var autoSyncedMoviesForAccount: Long = -1L
     private var autoSyncedSeriesForAccount: Long = -1L
+    private var bgRefreshedForAccount: Long = -1L
     private var restoredPrefsForAccount: Long = -1L
+
+    private fun currentPageSize(): Int =
+        if (prefsState.value.lowEndMode) PAGE_SIZE_ITEMS_LOW_END else PAGE_SIZE_ITEMS
 
     private var liveCatJob: Job? = null
     private var liveChanJob: Job? = null
@@ -260,8 +273,14 @@ class MainViewModel(
                         resetAndLoadLiveCategories(id)
                         resetAndLoadLiveChannels(id, debounceMs = 0L)
                     }
+                    // Non-blocking background refresh if cached playlist is older than 6 hours
+                    if (bgRefreshedForAccount != id) {
+                        bgRefreshedForAccount = id
+                        launchBackgroundRefreshIfStale(id)
+                    }
                 } else {
                     restoredPrefsForAccount = -1L
+                    bgRefreshedForAccount = -1L
                     clearAllPagedStates()
                 }
             }
@@ -336,14 +355,15 @@ class MainViewModel(
         liveChanJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
             _liveChannelsPage.update { it.copy(isLoading = true, items = if (debounceMs > 0L) it.items else emptyList()) }
+            val pageSize = currentPageSize()
             val total = repository.getLiveChannelCountForFilter(accountId, categoryId, query)
-            val page = repository.getLiveChannelsPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, 0)
+            val page = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, 0)
             if (gen == liveChanGen) {
                 _liveChannelsPage.value = PagedListState(
                     items = page,
                     totalCount = total,
                     isLoading = false,
-                    hasMore = page.size < total && page.size == PAGE_SIZE_ITEMS,
+                    hasMore = page.size < total && page.size == pageSize,
                 )
             }
         }
@@ -356,16 +376,17 @@ class MainViewModel(
         val categoryId = _selectedCategoryId.value
         val query = _searchQuery.value
         val gen = liveChanGen
+        val pageSize = currentPageSize()
         _liveChannelsPage.update { it.copy(isLoading = true) }
         liveChanJob = viewModelScope.launch {
-            val next = repository.getLiveChannelsPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, cur.items.size)
+            val next = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, cur.items.size)
             if (gen == liveChanGen) {
                 val merged = cur.items + next
                 _liveChannelsPage.value = PagedListState(
                     items = merged,
                     totalCount = cur.totalCount,
                     isLoading = false,
-                    hasMore = next.size == PAGE_SIZE_ITEMS && merged.size < cur.totalCount,
+                    hasMore = next.size == pageSize && merged.size < cur.totalCount,
                 )
             }
         }
@@ -424,14 +445,15 @@ class MainViewModel(
         movieJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
             _moviesPage.update { it.copy(isLoading = true, items = if (debounceMs > 0L) it.items else emptyList()) }
+            val pageSize = currentPageSize()
             val total = repository.getMovieCountForFilter(accountId, categoryId, query)
-            val page = repository.getMoviesPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, 0)
+            val page = repository.getMoviesPage(accountId, categoryId, query, pageSize, 0)
             if (gen == movieGen) {
                 _moviesPage.value = PagedListState(
                     items = page,
                     totalCount = total,
                     isLoading = false,
-                    hasMore = page.size < total && page.size == PAGE_SIZE_ITEMS,
+                    hasMore = page.size < total && page.size == pageSize,
                 )
             }
         }
@@ -444,16 +466,17 @@ class MainViewModel(
         val categoryId = _selectedMovieCategoryId.value
         val query = _movieSearchQuery.value
         val gen = movieGen
+        val pageSize = currentPageSize()
         _moviesPage.update { it.copy(isLoading = true) }
         movieJob = viewModelScope.launch {
-            val next = repository.getMoviesPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, cur.items.size)
+            val next = repository.getMoviesPage(accountId, categoryId, query, pageSize, cur.items.size)
             if (gen == movieGen) {
                 val merged = cur.items + next
                 _moviesPage.value = PagedListState(
                     items = merged,
                     totalCount = cur.totalCount,
                     isLoading = false,
-                    hasMore = next.size == PAGE_SIZE_ITEMS && merged.size < cur.totalCount,
+                    hasMore = next.size == pageSize && merged.size < cur.totalCount,
                 )
             }
         }
@@ -512,14 +535,15 @@ class MainViewModel(
         seriesJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
             _seriesPage.update { it.copy(isLoading = true, items = if (debounceMs > 0L) it.items else emptyList()) }
+            val pageSize = currentPageSize()
             val total = repository.getSeriesCountForFilter(accountId, categoryId, query)
-            val page = repository.getSeriesPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, 0)
+            val page = repository.getSeriesPage(accountId, categoryId, query, pageSize, 0)
             if (gen == seriesGen) {
                 _seriesPage.value = PagedListState(
                     items = page,
                     totalCount = total,
                     isLoading = false,
-                    hasMore = page.size < total && page.size == PAGE_SIZE_ITEMS,
+                    hasMore = page.size < total && page.size == pageSize,
                 )
             }
         }
@@ -532,16 +556,17 @@ class MainViewModel(
         val categoryId = _selectedSeriesCategoryId.value
         val query = _seriesSearchQuery.value
         val gen = seriesGen
+        val pageSize = currentPageSize()
         _seriesPage.update { it.copy(isLoading = true) }
         seriesJob = viewModelScope.launch {
-            val next = repository.getSeriesPage(accountId, categoryId, query, PAGE_SIZE_ITEMS, cur.items.size)
+            val next = repository.getSeriesPage(accountId, categoryId, query, pageSize, cur.items.size)
             if (gen == seriesGen) {
                 val merged = cur.items + next
                 _seriesPage.value = PagedListState(
                     items = merged,
                     totalCount = cur.totalCount,
                     isLoading = false,
-                    hasMore = next.size == PAGE_SIZE_ITEMS && merged.size < cur.totalCount,
+                    hasMore = next.size == pageSize && merged.size < cur.totalCount,
                 )
             }
         }
@@ -588,7 +613,7 @@ class MainViewModel(
                     refreshSeries()
                 }
             }
-            MainDestination.HOME, MainDestination.SETTINGS -> Unit
+            MainDestination.HOME, MainDestination.SETTINGS, MainDestination.DIAGNOSTICS -> Unit
         }
     }
 
@@ -673,6 +698,45 @@ class MainViewModel(
     fun setStreamFormat(format: StreamFormat) { viewModelScope.launch { repository.preferences.setStreamFormat(format) } }
     fun setAspectRatio(mode: AspectRatioMode) { viewModelScope.launch { repository.preferences.setAspectRatio(mode) } }
     fun setShowLogos(enabled: Boolean) { viewModelScope.launch { repository.preferences.setShowLogos(enabled) } }
+    fun setLowEndMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setLowEndMode(enabled) } }
+    fun setBufferPreset(preset: BufferPreset) { viewModelScope.launch { repository.preferences.setBufferPreset(preset) } }
+    fun setDecoderMode(mode: DecoderMode) { viewModelScope.launch { repository.preferences.setDecoderMode(mode) } }
+    fun setSubtitleSize(size: SubtitleSize) { viewModelScope.launch { repository.preferences.setSubtitleSize(size) } }
+    fun setAutoNextEpisode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setAutoNextEpisode(enabled) } }
+    fun setSkipIntroSeconds(seconds: Int) { viewModelScope.launch { repository.preferences.setSkipIntroSeconds(seconds) } }
+
+    fun setColorButtonAction(key: ColorButtonKey, action: ColorButtonAction) {
+        viewModelScope.launch { repository.preferences.setColorButtonAction(key, action) }
+    }
+
+    fun setPreviousLiveChannel(streamId: String) {
+        if (streamId.isNotBlank()) {
+            viewModelScope.launch { repository.preferences.setPreviousLiveChannel(streamId) }
+        }
+    }
+
+    suspend fun getRecallChannel(): LiveChannelEntity? {
+        val accountId = activeAccountId.value
+        if (accountId <= 0L) return null
+        val prefs = prefsState.value
+        val targetId = prefs.previousLiveChannelId.ifBlank { prefs.lastLiveChannelId }
+        if (targetId.isBlank()) return null
+        return repository.getChannelById(accountId, targetId)
+    }
+
+    suspend fun getNextOrPrevChannel(next: Boolean): LiveChannelEntity? {
+        val accountId = activeAccountId.value
+        if (accountId <= 0L) return null
+        val prefs = prefsState.value
+        val currentId = _lastFocusedChannelId.value.ifBlank { prefs.lastLiveChannelId }
+        val current = if (currentId.isNotBlank()) repository.getChannelById(accountId, currentId) else null
+        return repository.getAdjacentChannel(
+            accountId = accountId,
+            categoryId = _selectedCategoryId.value,
+            currentNum = current?.num ?: if (next) 0 else Int.MAX_VALUE,
+            next = next,
+        )
+    }
 
     fun setAutoLogin(enabled: Boolean) {
         val id = activeAccount.value?.id ?: return
@@ -730,6 +794,32 @@ class MainViewModel(
     }
 
     // --- Refresh / Sync (streaming into Room on IO thread) ---
+
+    private fun launchBackgroundRefreshIfStale(accountId: Long) {
+        viewModelScope.launch {
+            val account = repository.observeAccount(accountId).first() ?: return@launch
+            val cachedCount = repository.observeChannelCount(accountId).first()
+            val ageMs = System.currentTimeMillis() - account.lastSyncedAt
+            // Keep cached data visible; only refresh silently in background when stale & already cached
+            if (cachedCount > 0 && ageMs > BACKGROUND_REFRESH_INTERVAL_MS && !_refreshState.value.isRefreshing) {
+                _refreshState.update { it.copy(isRefreshing = true, error = null) }
+                when (val res = repository.refreshPlaylist(accountId)) {
+                    is IptvResult.Success -> {
+                        _refreshState.update { it.copy(isRefreshing = false) }
+                        if (_selectedDestination.value == MainDestination.LIVE_TV ||
+                            _selectedDestination.value == MainDestination.FAVORITES
+                        ) {
+                            resetAndLoadLiveCategories(accountId)
+                            resetAndLoadLiveChannels(accountId, debounceMs = 150L)
+                        }
+                    }
+                    is IptvResult.Failure -> {
+                        _refreshState.update { it.copy(isRefreshing = false) }
+                    }
+                }
+            }
+        }
+    }
 
     fun refreshPlaylist() {
         val id = activeAccountId.value

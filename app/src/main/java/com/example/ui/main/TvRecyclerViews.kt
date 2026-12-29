@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -37,7 +38,7 @@ private const val BG_CARD_FOCUSED = 0xFF282834.toInt()       // Soft lifted neut
 private const val BG_MEDIA = 0xFF111118.toInt()
 private const val BORDER_SUBTLE = 0xFF2A2A36.toInt()
 private const val BORDER_FOCUS_HALO = 0x22FFFFFF.toInt()    // Subtle soft white outer bloom
-private const val BORDER_FOCUS_RIM = 0x66FFFFFF.toInt()     // Delicate luminous white rim
+private const val BORDER_FOCUS_RIM = 0xFFFFFFFF.toInt()     // Solid crisp fixed high-contrast focus frame
 private const val COLOR_PRIMARY = 0xFFE50914.toInt()
 private const val COLOR_PRIMARY_FOCUSED = 0xFFF22632.toInt()
 private const val COLOR_TEXT_PRIMARY = 0xFFFFFFFF.toInt()
@@ -46,15 +47,14 @@ private const val COLOR_ICON_IDLE = 0xFFD4D4D8.toInt()
 private const val COLOR_AMBER = 0xFFF59E0B.toInt()
 private const val COLOR_BADGE_BG = 0xB8000000.toInt()
 
-private const val FOCUS_SCALE_CARD = 1.06f
-private const val FOCUS_SCALE_CATEGORY = 1.04f
+private const val FOCUS_SCALE_CARD = 1.0f
+private const val FOCUS_SCALE_CATEGORY = 1.0f
 
 private fun Context.dp(value: Int): Int =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
 /**
- * Clean luminous focus drawable (NO red border):
- * slightly brighter surface + soft translucent outer white bloom + delicate hairline rim.
+ * Crisp solid fixed focus border (zero blur, zero outer bloom, zero scale jitter).
  */
 private fun makeFocusedLayerDrawable(
     ctx: Context,
@@ -63,39 +63,44 @@ private fun makeFocusedLayerDrawable(
     isTv: Boolean,
 ): Drawable {
     val radius = ctx.dp(radiusDp).toFloat()
-    val mainInset = ctx.dp(1)
-
-    val softBloom = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = radius + ctx.dp(1)
-        setColor(Color.TRANSPARENT)
-        setStroke(ctx.dp(if (isTv) 4 else 3), BORDER_FOCUS_HALO)
-    }
-    val mainCard = GradientDrawable().apply {
+    val strokePx = ctx.dp(if (isTv) 3 else 2)
+    return GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = radius
         setColor(fillColor)
-        setStroke(ctx.dp(1), BORDER_FOCUS_RIM)
-    }
-    return LayerDrawable(arrayOf(softBloom, mainCard)).apply {
-        setLayerInset(0, 0, 0, 0, 0)
-        setLayerInset(1, mainInset, mainInset, mainInset, mainInset)
+        setStroke(strokePx, BORDER_FOCUS_RIM)
     }
 }
 
-private fun applyFocusScale(view: View, focused: Boolean, scale: Float, radiusDp: Int = 12) {
-    view.scaleX = if (focused) scale else 1.0f
-    view.scaleY = if (focused) scale else 1.0f
-    view.translationZ = if (focused) 14f else 0f
-    view.foreground = if (focused) {
+private fun applyFocusScale(
+    view: View,
+    focused: Boolean,
+    scale: Float,
+    radiusDp: Int = 12,
+    lowEndMode: Boolean = false,
+) {
+    // Solid fixed focus frame — never scale or add translationZ shadows on weak TV CPUs
+    view.scaleX = 1.0f
+    view.scaleY = 1.0f
+    view.translationZ = 0f
+    view.foreground = if (focused && !lowEndMode) {
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = view.context.dp(radiusDp).toFloat()
-            setColor(0x1CFFFFFF)
+            setColor(0x16FFFFFF)
         }
     } else {
         null
     }
+}
+
+private fun makeImageSize(ctx: Context, widthDp: Int, heightDp: Int, lowEndMode: Boolean): Pair<Int, Int> {
+    val scale = if (lowEndMode) 0.72f else 1.0f
+    val maxW = if (lowEndMode) 144 else 240
+    val maxH = if (lowEndMode) 180 else 300
+    val w = (ctx.dp(widthDp) * scale).toInt().coerceIn(64, maxW)
+    val h = (ctx.dp(heightDp) * scale).toInt().coerceIn(48, maxH)
+    return w to h
 }
 
 private fun makeCardSelector(
@@ -156,25 +161,33 @@ private fun focusAdapterPosition(
     }
 }
 
+private fun fastScrollStep(repeatCount: Int): Int = when {
+    repeatCount >= 18 -> 3
+    repeatCount >= 6 -> 2
+    else -> 1
+}
+
 /**
  * Prevents DPAD_UP from escaping a scrolled RecyclerView grid to the search bar above
- * while earlier rows still exist, and ensures smooth DPAD_DOWN row scrolling.
+ * while earlier rows still exist, and accelerates scrolling on long-press UP/DOWN.
  */
 private fun handleGridVerticalDpad(
     rv: RecyclerView,
     adapterPos: Int,
     itemCount: Int,
     keyCode: Int,
+    repeatCount: Int,
     onLoadMore: (() -> Unit)?,
 ): Boolean {
     if (adapterPos == RecyclerView.NO_POSITION || itemCount <= 0) return false
     val lm = rv.layoutManager as? GridLayoutManager ?: return false
     val span = lm.spanCount.coerceAtLeast(1)
+    val rowJump = fastScrollStep(repeatCount)
 
     return when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP -> {
             if (adapterPos >= span) {
-                val targetPos = (adapterPos - span).coerceAtLeast(0)
+                val targetPos = (adapterPos - span * rowJump).coerceAtLeast(0)
                 focusAdapterPosition(rv, targetPos)
                 true
             } else {
@@ -186,7 +199,7 @@ private fun handleGridVerticalDpad(
             val currentRow = adapterPos / span
             val lastRow = (itemCount - 1) / span
             if (currentRow < lastRow) {
-                val targetPos = (adapterPos + span).coerceAtMost(itemCount - 1)
+                val targetPos = (adapterPos + span * rowJump).coerceAtMost(itemCount - 1)
                 if (targetPos >= itemCount - span * 3) {
                     onLoadMore?.invoke()
                 }
@@ -207,13 +220,15 @@ private fun handleLinearVerticalDpad(
     adapterPos: Int,
     itemCount: Int,
     keyCode: Int,
+    repeatCount: Int,
     onLoadMore: (() -> Unit)?,
 ): Boolean {
     if (adapterPos == RecyclerView.NO_POSITION || itemCount <= 0) return false
+    val step = fastScrollStep(repeatCount)
     return when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP -> {
             if (adapterPos > 0) {
-                focusAdapterPosition(rv, adapterPos - 1)
+                focusAdapterPosition(rv, (adapterPos - step).coerceAtLeast(0))
                 true
             } else {
                 false
@@ -222,7 +237,7 @@ private fun handleLinearVerticalDpad(
         KeyEvent.KEYCODE_DPAD_DOWN -> {
             if (adapterPos < itemCount - 1) {
                 if (adapterPos >= itemCount - 6) onLoadMore?.invoke()
-                focusAdapterPosition(rv, adapterPos + 1)
+                focusAdapterPosition(rv, (adapterPos + step).coerceAtMost(itemCount - 1))
                 true
             } else {
                 onLoadMore?.invoke()
@@ -355,6 +370,7 @@ private class CategoryAdapter(
     var items: List<TvCategoryItem> = emptyList()
     var selectedId: String = CAT_ALL
     var collapsed: Boolean = false
+    var lowEndMode: Boolean = false
     var lastFocusedId: String = ""
 
     class VH(
@@ -465,7 +481,7 @@ private class CategoryAdapter(
             strokeDp = if (isHorizontal) 1 else 0,
             isTv = isTv,
         )
-        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CATEGORY)
+        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CATEGORY, lowEndMode = lowEndMode)
 
         holder.root.setOnClickListener {
             lastFocusedId = item.id
@@ -473,7 +489,7 @@ private class CategoryAdapter(
         }
 
         holder.root.setOnFocusChangeListener { v, hasFocus ->
-            applyFocusScale(v, hasFocus, FOCUS_SCALE_CATEGORY)
+            applyFocusScale(v, hasFocus, FOCUS_SCALE_CATEGORY, lowEndMode = lowEndMode)
             if (hasFocus) {
                 lastFocusedId = item.id
                 onFocused(item.id)
@@ -493,7 +509,7 @@ private class CategoryAdapter(
         holder.root.setOnKeyListener { v, keyCode, event ->
             if (!isHorizontal && event.action == KeyEvent.ACTION_DOWN) {
                 val rv = v.parent as? RecyclerView ?: return@setOnKeyListener false
-                if (handleLinearVerticalDpad(rv, holder.bindingAdapterPosition, items.size, keyCode, onLoadMore)) {
+                if (handleLinearVerticalDpad(rv, holder.bindingAdapterPosition, items.size, keyCode, event.repeatCount, onLoadMore)) {
                     return@setOnKeyListener true
                 }
                 val isRtl = rv.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -523,6 +539,7 @@ fun TvCategoryRecyclerView(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     collapsed: Boolean = false,
+    lowEndMode: Boolean = false,
     onFocusInsideChanged: (Boolean) -> Unit = {},
     onRequestGridFocus: (() -> Unit)? = null,
     onViewReady: ((RecyclerView) -> Unit)? = null,
@@ -561,7 +578,9 @@ fun TvCategoryRecyclerView(
                         val st = getTag(R.id.tv_rv_load_more_tag) as? RvTagState
                         st?.onRequestNeighborFocus?.invoke()
                     },
-                )
+                ).apply {
+                    this.lowEndMode = lowEndMode
+                }
             }
             rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -589,23 +608,53 @@ fun TvCategoryRecyclerView(
             )
             val ad = rv.adapter as CategoryAdapter
             val oldItems = ad.items
-            val selectedChanged = ad.selectedId != selectedId
-            val collapsedChanged = ad.collapsed != collapsed
+            val oldSelected = ad.selectedId
+            val oldCollapsed = ad.collapsed
+            val selectedChanged = oldSelected != selectedId
+            val collapsedChanged = oldCollapsed != collapsed
+            val lowEndChanged = ad.lowEndMode != lowEndMode
             ad.selectedId = selectedId
             ad.collapsed = collapsed
+            ad.lowEndMode = lowEndMode
 
             when {
-                oldItems == items && !selectedChanged && !collapsedChanged -> Unit
-                !selectedChanged && !collapsedChanged &&
+                oldItems == items && !selectedChanged && !collapsedChanged && !lowEndChanged -> Unit
+                !selectedChanged && !collapsedChanged && !lowEndChanged &&
                     items.size > oldItems.size &&
                     oldItems.isNotEmpty() &&
                     items.subList(0, oldItems.size) == oldItems -> {
                     ad.items = items
                     ad.notifyItemRangeInserted(oldItems.size, items.size - oldItems.size)
                 }
-                else -> {
+                collapsedChanged || lowEndChanged -> {
                     ad.items = items
-                    ad.notifyDataSetChanged()
+                    if (items.isNotEmpty()) ad.notifyItemRangeChanged(0, items.size)
+                }
+                else -> {
+                    val hadFocus = rv.hasFocus()
+                    val keepId = ad.lastFocusedId
+                    val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = oldItems.size
+                        override fun getNewListSize(): Int = items.size
+                        override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                            oldItems[oldPos].id == items[newPos].id
+                        override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean {
+                            val o = oldItems[oldPos]
+                            val n = items[newPos]
+                            return o == n && (o.id == oldSelected) == (n.id == selectedId)
+                        }
+                    }, false)
+                    ad.items = items
+                    diff.dispatchUpdatesTo(ad)
+                    if (hadFocus && items.isNotEmpty()) {
+                        val restoreIdx = items.indexOfFirst { it.id == keepId }
+                            .takeIf { it >= 0 }
+                            ?: items.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 }
+                            ?: 0
+                        rv.post {
+                            if (!rv.hasFocus()) focusAdapterPosition(rv, restoreIdx)
+                        }
+                    }
                 }
             }
         },
@@ -618,6 +667,7 @@ private class ChannelGridAdapter(
     private val isTv: Boolean,
     private val onPlay: (LiveChannelEntity) -> Unit,
     private val onToggleFavorite: (LiveChannelEntity) -> Unit,
+    private val onLongPress: ((LiveChannelEntity) -> Unit)?,
     private val onFocused: (String) -> Unit,
     private val onFocusInsideChanged: (Boolean) -> Unit,
     private val onLoadMore: () -> Unit,
@@ -631,6 +681,7 @@ private class ChannelGridAdapter(
     private val idMap = StableIdMap()
     var items: List<LiveChannelEntity> = emptyList()
     var showLogos: Boolean = true
+    var lowEndMode: Boolean = false
     var lastCategoryId: String = ""
     var lastFocusedId: String = ""
     var shouldRestoreFocusOnce: Boolean = true
@@ -798,12 +849,12 @@ private class ChannelGridAdapter(
     override fun onViewRecycled(holder: VH) {
         holder.logo.dispose()
         holder.logo.setImageDrawable(null)
-        applyFocusScale(holder.root, false, FOCUS_SCALE_CARD)
+        applyFocusScale(holder.root, false, FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val ch = items[position]
-        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CARD)
+        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
         holder.title.text = ch.name
         holder.numBadge.visibility = if (ch.num > 0) View.VISIBLE else View.GONE
         holder.numBadge.text = "#${ch.num}"
@@ -813,8 +864,14 @@ private class ChannelGridAdapter(
         if (showLogos && ch.streamIcon.isNotBlank()) {
             holder.fallbackLabel.visibility = View.GONE
             holder.logo.visibility = View.VISIBLE
+            val (imgW, imgH) = makeImageSize(
+                ctx = holder.logo.context,
+                widthDp = if (isTv) 150 else 120,
+                heightDp = if (isTv) 92 else 74,
+                lowEndMode = lowEndMode,
+            )
             holder.logo.load(ch.streamIcon) {
-                size(160, 100)
+                size(imgW, imgH)
                 precision(Precision.INEXACT)
                 bitmapConfig(Bitmap.Config.RGB_565)
                 allowHardware(false)
@@ -837,14 +894,21 @@ private class ChannelGridAdapter(
         }
 
         holder.root.setOnLongClickListener {
-            val wasFav = ch.isFavorite
-            onToggleFavorite(ch)
-            val ctx = holder.root.context
-            Toast.makeText(
-                ctx,
-                ctx.getString(if (!wasFav) R.string.added_to_favorites else R.string.removed_from_favorites),
-                Toast.LENGTH_SHORT,
-            ).show()
+            lastFocusedId = ch.streamId
+            onFocused(ch.streamId)
+            val lp = onLongPress
+            if (lp != null) {
+                lp(ch)
+            } else {
+                val wasFav = ch.isFavorite
+                onToggleFavorite(ch)
+                val ctx = holder.root.context
+                Toast.makeText(
+                    ctx,
+                    ctx.getString(if (!wasFav) R.string.added_to_favorites else R.string.removed_from_favorites),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
             true
         }
 
@@ -858,6 +922,7 @@ private class ChannelGridAdapter(
                         adapterPos = holder.bindingAdapterPosition,
                         itemCount = items.size,
                         keyCode = keyCode,
+                        repeatCount = event.repeatCount,
                         onLoadMore = onLoadMore,
                     )
                 }
@@ -902,7 +967,7 @@ private class ChannelGridAdapter(
         }
 
         holder.root.setOnFocusChangeListener { v, hasFocus ->
-            applyFocusScale(v, hasFocus, FOCUS_SCALE_CARD)
+            applyFocusScale(v, hasFocus, FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
             if (hasFocus) {
                 lastFocusedId = ch.streamId
                 onFocused(ch.streamId)
@@ -942,6 +1007,8 @@ fun TvChannelGridRecyclerView(
     onPlay: (LiveChannelEntity) -> Unit,
     onToggleFavorite: (LiveChannelEntity) -> Unit,
     modifier: Modifier = Modifier,
+    onLongPress: ((LiveChannelEntity) -> Unit)? = null,
+    lowEndMode: Boolean = false,
     onFocusInsideChanged: (Boolean) -> Unit = {},
     onRequestSidebarFocus: (() -> Unit)? = null,
     onViewReady: ((RecyclerView) -> Unit)? = null,
@@ -954,7 +1021,7 @@ fun TvChannelGridRecyclerView(
                 clipChildren = false
                 itemAnimator = null
                 setHasFixedSize(false)
-                setItemViewCacheSize(12)
+                setItemViewCacheSize(if (lowEndMode) 6 else 12)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
                 val pad = ctx.dp(10)
@@ -964,6 +1031,7 @@ fun TvChannelGridRecyclerView(
                     isTv = isTv,
                     onPlay = onPlay,
                     onToggleFavorite = onToggleFavorite,
+                    onLongPress = onLongPress,
                     onFocused = onFocused,
                     onFocusInsideChanged = { focused ->
                         val st = getTag(R.id.tv_rv_load_more_tag) as? RvTagState
@@ -979,6 +1047,7 @@ fun TvChannelGridRecyclerView(
                     },
                 ).apply {
                     this.showLogos = showLogos
+                    this.lowEndMode = lowEndMode
                     this.lastCategoryId = selectedCategoryId
                     this.lastFocusedId = lastFocusedId
                 }
@@ -1014,8 +1083,13 @@ fun TvChannelGridRecyclerView(
             val ad = rv.adapter as ChannelGridAdapter
             val oldItems = ad.items
             val logosChanged = ad.showLogos != showLogos
+            val lowEndChanged = ad.lowEndMode != lowEndMode
             val categoryChanged = ad.lastCategoryId != selectedCategoryId
             ad.showLogos = showLogos
+            ad.lowEndMode = lowEndMode
+            if (lowEndChanged) {
+                rv.setItemViewCacheSize(if (lowEndMode) 6 else 12)
+            }
             if (categoryChanged) {
                 ad.lastCategoryId = selectedCategoryId
                 ad.lastFocusedId = ""
@@ -1026,36 +1100,49 @@ fun TvChannelGridRecyclerView(
             }
 
             when {
-                oldItems == channels && !logosChanged && !categoryChanged -> Unit
-                !logosChanged && !categoryChanged &&
+                oldItems == channels && !logosChanged && !lowEndChanged && !categoryChanged -> Unit
+                !logosChanged && !lowEndChanged && !categoryChanged &&
                     channels.size > oldItems.size &&
                     oldItems.isNotEmpty() &&
                     channels.subList(0, oldItems.size) == oldItems -> {
                     ad.items = channels
                     ad.notifyItemRangeInserted(oldItems.size, channels.size - oldItems.size)
                 }
-                !logosChanged && !categoryChanged && channels.size == oldItems.size -> {
+                logosChanged || lowEndChanged -> {
                     ad.items = channels
-                    for (i in channels.indices) {
-                        if (channels[i] != oldItems[i]) {
-                            ad.notifyItemChanged(i)
-                        }
-                    }
+                    if (channels.isNotEmpty()) ad.notifyItemRangeChanged(0, channels.size)
                 }
                 else -> {
                     val wasEmpty = oldItems.isEmpty()
                     val firstChanged = oldItems.isNotEmpty() && channels.isNotEmpty() && oldItems.first().streamId != channels.first().streamId
-                    ad.items = channels
                     if (categoryChanged || (wasEmpty && channels.isNotEmpty() && !rv.hasFocus()) || (firstChanged && channels.isNotEmpty() && !rv.hasFocus())) {
                         ad.shouldRestoreFocusOnce = true
                         if (categoryChanged || (firstChanged && channels.none { it.streamId == ad.lastFocusedId })) {
                             ad.lastFocusedId = ""
                         }
                     }
-                    ad.notifyDataSetChanged()
+                    val hadFocus = rv.hasFocus()
+                    val keepId = ad.lastFocusedId
+                    val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = oldItems.size
+                        override fun getNewListSize(): Int = channels.size
+                        override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                            oldItems[oldPos].streamId == channels[newPos].streamId &&
+                                oldItems[oldPos].accountId == channels[newPos].accountId
+                        override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                            oldItems[oldPos] == channels[newPos]
+                    }, false)
+                    ad.items = channels
+                    diff.dispatchUpdatesTo(ad)
                     if (categoryChanged && channels.isNotEmpty()) {
                         lm.scrollToPositionWithOffset(0, 0)
                         rv.post { focusAdapterPosition(rv, 0) }
+                    } else if (hadFocus && channels.isNotEmpty()) {
+                        val restoreIdx = channels.indexOfFirst { it.streamId == keepId }
+                            .takeIf { it >= 0 } ?: 0
+                        rv.post {
+                            if (!rv.hasFocus()) focusAdapterPosition(rv, restoreIdx)
+                        }
                     }
                 }
             }
@@ -1069,6 +1156,7 @@ private class VodGridAdapter(
     private val isTv: Boolean,
     private val onClick: (TvVodTileItem) -> Unit,
     private val onToggleFavorite: (TvVodTileItem) -> Unit,
+    private val onLongPress: ((TvVodTileItem) -> Unit)?,
     private val onFocused: (String) -> Unit,
     private val onFocusInsideChanged: (Boolean) -> Unit,
     private val onLoadMore: () -> Unit,
@@ -1082,6 +1170,7 @@ private class VodGridAdapter(
     private val idMap = StableIdMap()
     var items: List<TvVodTileItem> = emptyList()
     var showLogos: Boolean = true
+    var lowEndMode: Boolean = false
     var lastCategoryId: String = ""
     var lastFocusedId: String = ""
     var shouldRestoreFocusOnce: Boolean = true
@@ -1243,12 +1332,12 @@ private class VodGridAdapter(
     override fun onViewRecycled(holder: VH) {
         holder.poster.dispose()
         holder.poster.setImageDrawable(null)
-        applyFocusScale(holder.root, false, FOCUS_SCALE_CARD)
+        applyFocusScale(holder.root, false, FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
-        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CARD)
+        applyFocusScale(holder.root, holder.root.hasFocus(), FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
         holder.title.text = item.title
         if (item.subtitle.isNotBlank()) {
             holder.subtitle.visibility = View.VISIBLE
@@ -1271,8 +1360,14 @@ private class VodGridAdapter(
         if (showLogos && item.imageUrl.isNotBlank()) {
             holder.fallbackLabel.visibility = View.GONE
             holder.poster.visibility = View.VISIBLE
+            val (imgW, imgH) = makeImageSize(
+                ctx = holder.poster.context,
+                widthDp = if (isTv) 150 else 130,
+                heightDp = if (isTv) 172 else 148,
+                lowEndMode = lowEndMode,
+            )
             holder.poster.load(item.imageUrl) {
-                size(180, 220)
+                size(imgW, imgH)
                 precision(Precision.INEXACT)
                 bitmapConfig(Bitmap.Config.RGB_565)
                 allowHardware(false)
@@ -1294,14 +1389,21 @@ private class VodGridAdapter(
             onClick(item)
         }
         holder.root.setOnLongClickListener {
-            val wasFav = item.isFavorite
-            onToggleFavorite(item)
-            val ctx = holder.root.context
-            Toast.makeText(
-                ctx,
-                ctx.getString(if (!wasFav) R.string.added_to_favorites else R.string.removed_from_favorites),
-                Toast.LENGTH_SHORT,
-            ).show()
+            lastFocusedId = item.id
+            onFocused(item.id)
+            val lp = onLongPress
+            if (lp != null) {
+                lp(item)
+            } else {
+                val wasFav = item.isFavorite
+                onToggleFavorite(item)
+                val ctx = holder.root.context
+                Toast.makeText(
+                    ctx,
+                    ctx.getString(if (!wasFav) R.string.added_to_favorites else R.string.removed_from_favorites),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
             true
         }
 
@@ -1315,6 +1417,7 @@ private class VodGridAdapter(
                         adapterPos = holder.bindingAdapterPosition,
                         itemCount = items.size,
                         keyCode = keyCode,
+                        repeatCount = event.repeatCount,
                         onLoadMore = onLoadMore,
                     )
                 }
@@ -1359,7 +1462,7 @@ private class VodGridAdapter(
         }
 
         holder.root.setOnFocusChangeListener { v, hasFocus ->
-            applyFocusScale(v, hasFocus, FOCUS_SCALE_CARD)
+            applyFocusScale(v, hasFocus, FOCUS_SCALE_CARD, lowEndMode = lowEndMode)
             if (hasFocus) {
                 lastFocusedId = item.id
                 onFocused(item.id)
@@ -1399,6 +1502,8 @@ fun TvVodGridRecyclerView(
     onClick: (TvVodTileItem) -> Unit,
     onToggleFavorite: (TvVodTileItem) -> Unit,
     modifier: Modifier = Modifier,
+    onLongPress: ((TvVodTileItem) -> Unit)? = null,
+    lowEndMode: Boolean = false,
     onFocusInsideChanged: (Boolean) -> Unit = {},
     onRequestSidebarFocus: (() -> Unit)? = null,
     onViewReady: ((RecyclerView) -> Unit)? = null,
@@ -1411,7 +1516,7 @@ fun TvVodGridRecyclerView(
                 clipChildren = false
                 itemAnimator = null
                 setHasFixedSize(false)
-                setItemViewCacheSize(14)
+                setItemViewCacheSize(if (lowEndMode) 6 else 14)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
                 val pad = ctx.dp(10)
@@ -1421,6 +1526,7 @@ fun TvVodGridRecyclerView(
                     isTv = isTv,
                     onClick = onClick,
                     onToggleFavorite = onToggleFavorite,
+                    onLongPress = onLongPress,
                     onFocused = onFocused,
                     onFocusInsideChanged = { focused ->
                         val st = getTag(R.id.tv_rv_load_more_tag) as? RvTagState
@@ -1436,6 +1542,7 @@ fun TvVodGridRecyclerView(
                     },
                 ).apply {
                     this.showLogos = showLogos
+                    this.lowEndMode = lowEndMode
                     this.lastCategoryId = selectedCategoryId
                     this.lastFocusedId = lastFocusedId
                 }
@@ -1471,8 +1578,13 @@ fun TvVodGridRecyclerView(
             val ad = rv.adapter as VodGridAdapter
             val oldItems = ad.items
             val logosChanged = ad.showLogos != showLogos
+            val lowEndChanged = ad.lowEndMode != lowEndMode
             val categoryChanged = ad.lastCategoryId != selectedCategoryId
             ad.showLogos = showLogos
+            ad.lowEndMode = lowEndMode
+            if (lowEndChanged) {
+                rv.setItemViewCacheSize(if (lowEndMode) 6 else 14)
+            }
             if (categoryChanged) {
                 ad.lastCategoryId = selectedCategoryId
                 ad.lastFocusedId = ""
@@ -1483,36 +1595,48 @@ fun TvVodGridRecyclerView(
             }
 
             when {
-                oldItems == items && !logosChanged && !categoryChanged -> Unit
-                !logosChanged && !categoryChanged &&
+                oldItems == items && !logosChanged && !lowEndChanged && !categoryChanged -> Unit
+                !logosChanged && !lowEndChanged && !categoryChanged &&
                     items.size > oldItems.size &&
                     oldItems.isNotEmpty() &&
                     items.subList(0, oldItems.size) == oldItems -> {
                     ad.items = items
                     ad.notifyItemRangeInserted(oldItems.size, items.size - oldItems.size)
                 }
-                !logosChanged && !categoryChanged && items.size == oldItems.size -> {
+                logosChanged || lowEndChanged -> {
                     ad.items = items
-                    for (i in items.indices) {
-                        if (items[i] != oldItems[i]) {
-                            ad.notifyItemChanged(i)
-                        }
-                    }
+                    if (items.isNotEmpty()) ad.notifyItemRangeChanged(0, items.size)
                 }
                 else -> {
                     val wasEmpty = oldItems.isEmpty()
                     val firstChanged = oldItems.isNotEmpty() && items.isNotEmpty() && oldItems.first().id != items.first().id
-                    ad.items = items
                     if (categoryChanged || (wasEmpty || firstChanged) && items.isNotEmpty() && !rv.hasFocus()) {
                         ad.shouldRestoreFocusOnce = true
                         if (categoryChanged || (firstChanged && items.none { it.id == ad.lastFocusedId })) {
                             ad.lastFocusedId = ""
                         }
                     }
-                    ad.notifyDataSetChanged()
+                    val hadFocus = rv.hasFocus()
+                    val keepId = ad.lastFocusedId
+                    val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = oldItems.size
+                        override fun getNewListSize(): Int = items.size
+                        override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                            oldItems[oldPos].id == items[newPos].id
+                        override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                            oldItems[oldPos] == items[newPos]
+                    }, false)
+                    ad.items = items
+                    diff.dispatchUpdatesTo(ad)
                     if (categoryChanged && items.isNotEmpty()) {
                         lm.scrollToPositionWithOffset(0, 0)
                         rv.post { focusAdapterPosition(rv, 0) }
+                    } else if (hadFocus && items.isNotEmpty()) {
+                        val restoreIdx = items.indexOfFirst { it.id == keepId }
+                            .takeIf { it >= 0 } ?: 0
+                        rv.post {
+                            if (!rv.hasFocus()) focusAdapterPosition(rv, restoreIdx)
+                        }
                     }
                 }
             }

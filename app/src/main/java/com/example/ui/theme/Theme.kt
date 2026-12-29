@@ -29,6 +29,7 @@ import androidx.compose.ui.zIndex
 import java.util.Locale
 
 val LocalIsTv = compositionLocalOf { false }
+val LocalLowEndMode = compositionLocalOf { false }
 
 private val RahaalDarkColorScheme = darkColorScheme(
     primary = ElectricPurple,
@@ -66,8 +67,8 @@ private val RahaalShapes = Shapes(
 )
 
 /**
- * Lightweight Apple-TV/Netflix-inspired remote focus styling:
- * Slight crisp scale-up + subtle soft bright illumination (no red border, no heavy blur/shadows).
+ * Crisp solid fixed remote focus frame (zero blur, zero pulsing, zero heavy shadows).
+ * Immediately visible on dim TV screens and ultra-lightweight on 1–2 GB RAM TV boxes.
  */
 @Composable
 fun Modifier.remoteFocus(
@@ -75,43 +76,31 @@ fun Modifier.remoteFocus(
     shape: Shape,
     unfocusedBorderWidth: Dp = 0.dp,
     unfocusedBorderColor: Color = Color.Transparent,
-    scaleWhenFocused: Float = 1.06f,
+    scaleWhenFocused: Float = 1.0f,
 ): Modifier {
     val isTv = LocalIsTv.current
-    val activeScale = if (focused) {
-        if (isTv && scaleWhenFocused > 1f) (scaleWhenFocused + 0.01f).coerceAtMost(1.10f) else scaleWhenFocused
-    } else {
-        1.0f
-    }
+    val lowEndMode = LocalLowEndMode.current
+    val borderWidth = if (isTv && !lowEndMode) 2.5.dp else 2.dp
     return this
         .zIndex(if (focused) 4f else 0f)
-        .graphicsLayer {
-            scaleX = activeScale
-            scaleY = activeScale
-        }
         .then(
             if (focused) {
-                Modifier.drawWithContent {
-                    drawContent()
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    // Subtle luminous lift across the focused item
-                    drawOutline(
-                        outline = outline,
-                        color = FocusSurfaceTint,
+                Modifier
+                    .border(width = borderWidth, color = BorderFocused, shape = shape)
+                    .then(
+                        if (lowEndMode) {
+                            Modifier
+                        } else {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val outline = shape.createOutline(size, layoutDirection, this)
+                                drawOutline(
+                                    outline = outline,
+                                    color = FocusSurfaceTint,
+                                )
+                            }
+                        }
                     )
-                    // Very soft outer light bloom (no hard red border)
-                    drawOutline(
-                        outline = outline,
-                        color = FocusRingOuter,
-                        style = Stroke(width = if (isTv) 4.dp.toPx() else 3.dp.toPx()),
-                    )
-                    // Delicate crisp luminous hairline edge
-                    drawOutline(
-                        outline = outline,
-                        color = BorderFocused,
-                        style = Stroke(width = 1.25.dp.toPx()),
-                    )
-                }
             } else if (unfocusedBorderWidth > 0.dp) {
                 Modifier.border(width = unfocusedBorderWidth, color = unfocusedBorderColor, shape = shape)
             } else {
@@ -124,6 +113,7 @@ fun Modifier.remoteFocus(
 fun RahaalTvTheme(
     languageCode: String = "en",
     isTv: Boolean = false,
+    lowEndMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isArabic = languageCode == "ar"
@@ -155,6 +145,7 @@ fun RahaalTvTheme(
         LocalConfiguration provides localizedConfig,
         LocalLayoutDirection provides layoutDirection,
         LocalIsTv provides isTv,
+        LocalLowEndMode provides lowEndMode,
     ) {
         MaterialTheme(
             colorScheme = RahaalDarkColorScheme,

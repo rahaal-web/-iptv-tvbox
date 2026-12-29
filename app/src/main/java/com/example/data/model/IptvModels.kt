@@ -20,10 +20,15 @@ sealed interface IptvError {
     data object AuthFailed : IptvError
     data object AccountExpired : IptvError
     data class AccountInactive(val status: String) : IptvError
+    data object NoInternet : IptvError
     data object NetworkUnreachable : IptvError
     data object Timeout : IptvError
+    data object SslError : IptvError
     data object InvalidResponse : IptvError
     data object M3uEmpty : IptvError
+    data object NotFound : IptvError
+    data object TooManyRequests : IptvError
+    data class ServerError(val code: Int) : IptvError
     data class HttpError(val code: Int) : IptvError
     data class Generic(val message: String) : IptvError
 }

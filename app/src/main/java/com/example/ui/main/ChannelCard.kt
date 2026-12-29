@@ -76,14 +76,19 @@ fun ChannelCard(
     showLogos: Boolean = true,
 ) {
     val context = LocalContext.current
+    val lowEndMode = com.example.ui.theme.LocalLowEndMode.current
     var focused by remember { mutableStateOf(false) }
     val cardShape = RoundedCornerShape(14.dp)
 
-    val imageRequest = remember(channel.streamIcon, showLogos) {
+    val imageRequest = remember(channel.streamIcon, showLogos, lowEndMode) {
         if (showLogos && channel.streamIcon.isNotBlank()) {
+            val dm = context.resources.displayMetrics
+            val scale = if (lowEndMode) 0.72f else 1.0f
+            val w = (150f * dm.density * scale).toInt().coerceIn(72, if (lowEndMode) 140 else 220)
+            val h = (88f * dm.density * scale).toInt().coerceIn(48, if (lowEndMode) 88 else 132)
             ImageRequest.Builder(context)
                 .data(channel.streamIcon)
-                .size(160, 100)
+                .size(w, h)
                 .precision(Precision.INEXACT)
                 .bitmapConfig(Bitmap.Config.RGB_565)
                 .allowHardware(false)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,9 +53,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
+import com.example.ui.components.OnScreenKeyboardDialog
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.LocalLowEndMode
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.PurpleGlow
 import com.example.ui.theme.SoftOrchid
@@ -85,7 +89,19 @@ fun LiveTvScreen(
     onRefresh: () -> Unit,
     onPlayChannel: (LiveChannelEntity) -> Unit,
     onToggleFavorite: (LiveChannelEntity) -> Unit,
+    onLongPressChannel: (LiveChannelEntity) -> Unit = onToggleFavorite,
+    languageCode: String = "en",
+    autoOpenKeyboard: Boolean = false,
+    onKeyboardAutoOpened: () -> Unit = {},
 ) {
+    var showSearchKeyboard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenKeyboard) {
+        if (autoOpenKeyboard) {
+            showSearchKeyboard = true
+            onKeyboardAutoOpened()
+        }
+    }
     val allLabel = stringResource(R.string.category_all)
     val favLabel = stringResource(R.string.category_favorites)
     val recentLabel = stringResource(R.string.category_recent)
@@ -104,13 +120,19 @@ fun LiveTvScreen(
         var isSidebarExpanded by remember { mutableStateOf(true) }
         var sidebarRv by remember { mutableStateOf<RecyclerView?>(null) }
         var gridRv by remember { mutableStateOf<RecyclerView?>(null) }
+        val lowEndMode = LocalLowEndMode.current
         val expandedSidebarWidth = if (isTv) 232.dp else if (maxWidth >= 720.dp) 204.dp else 164.dp
         val collapsedRailWidth = if (isTv) 62.dp else 54.dp
-        val animatedSidebarWidth by animateDpAsState(
-            targetValue = if (isSidebarExpanded) expandedSidebarWidth else collapsedRailWidth,
-            animationSpec = tween(durationMillis = 80, easing = FastOutLinearInEasing),
-            label = "live_sidebar_width",
-        )
+        val targetSidebarWidth = if (isSidebarExpanded) expandedSidebarWidth else collapsedRailWidth
+        val animatedSidebarWidth = if (lowEndMode) {
+            targetSidebarWidth
+        } else {
+            animateDpAsState(
+                targetValue = targetSidebarWidth,
+                animationSpec = tween(durationMillis = 80, easing = FastOutLinearInEasing),
+                label = "live_sidebar_width",
+            ).value
+        }
         val baseColumns = when {
             maxWidth >= 900.dp -> 4
             maxWidth >= 600.dp -> 3
@@ -170,13 +192,29 @@ fun LiveTvScreen(
                         },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
                         trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                var kbFocused by remember { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { showSearchKeyboard = true },
+                                    modifier = Modifier
+                                        .onFocusChanged { kbFocused = it.isFocused }
+                                        .remoteFocus(kbFocused, RoundedCornerShape(10.dp))
+                                        .testTag("live_search_kb_button"),
+                                ) {
                                     Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.clear_search),
-                                        tint = TextSecondary,
+                                        Icons.Rounded.Keyboard,
+                                        contentDescription = stringResource(R.string.kb_open),
+                                        tint = PurpleGlow,
                                     )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchChange("") }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.clear_search),
+                                            tint = TextSecondary,
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -240,13 +278,29 @@ fun LiveTvScreen(
                     placeholder = { Text(stringResource(R.string.search_channels_hint), color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
                     trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            var kbFocused by remember { mutableStateOf(false) }
+                            IconButton(
+                                onClick = { showSearchKeyboard = true },
+                                modifier = Modifier
+                                    .onFocusChanged { kbFocused = it.isFocused }
+                                    .remoteFocus(kbFocused, RoundedCornerShape(10.dp))
+                                    .testTag("live_search_kb_button"),
+                            ) {
                                 Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.clear_search),
-                                    tint = TextSecondary,
+                                    Icons.Rounded.Keyboard,
+                                    contentDescription = stringResource(R.string.kb_open),
+                                    tint = PurpleGlow,
                                 )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.clear_search),
+                                        tint = TextSecondary,
+                                    )
+                                }
                             }
                         }
                     },
@@ -324,6 +378,8 @@ fun LiveTvScreen(
                             onFocused = onChannelFocused,
                             onPlay = onPlayChannel,
                             onToggleFavorite = onToggleFavorite,
+                            onLongPress = onLongPressChannel,
+                            lowEndMode = lowEndMode,
                             onFocusInsideChanged = { gridHasFocus ->
                                 if (gridHasFocus && isSplitLayout) {
                                     isSidebarExpanded = false
@@ -364,6 +420,7 @@ fun LiveTvScreen(
                             isHorizontal = false,
                             hasMore = hasMoreCategories,
                             collapsed = !isSidebarExpanded,
+                            lowEndMode = lowEndMode,
                             onLoadMore = onLoadMoreCategories,
                             onSelect = { catId ->
                                 if (catId == selectedCategoryId && searchQuery.isEmpty()) {
@@ -392,6 +449,7 @@ fun LiveTvScreen(
                     isTv = false,
                     isHorizontal = true,
                     hasMore = hasMoreCategories,
+                    lowEndMode = lowEndMode,
                     onLoadMore = onLoadMoreCategories,
                     onSelect = onSelectCategory,
                     modifier = Modifier
@@ -409,6 +467,16 @@ fun LiveTvScreen(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+        }
+
+        if (showSearchKeyboard) {
+            OnScreenKeyboardDialog(
+                title = stringResource(R.string.search_channels_hint),
+                initialValue = searchQuery,
+                defaultArabic = languageCode == "ar",
+                onConfirm = onSearchChange,
+                onDismiss = { showSearchKeyboard = false },
+            )
         }
     }
 }

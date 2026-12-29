@@ -230,8 +230,8 @@
     <string name="removed_from_favorites">Removed from Favorites</string>
     <string name="player_categories_drawer">Categories</string>
     <string name="player_channel_not_found">Channel #%1$d not found</string>
-    <string name="player_remote_hint">OK: Channels · Left: Categories · ▲▼/CH: Switch · 0-9: Jump</string>
-    <string name="remote_list_hint">OK: Play · Hold OK: Favorite</string>
+    <string name="player_remote_hint">OK: Channels · Left: Categories · ▲▼/CH: Switch · 0-9: Jump · LAST: Recall · MENU: Settings</string>
+    <string name="remote_list_hint">OK: Play · Hold OK: Quick Menu · CH+/−: Switch · MENU: Settings · INFO: Guide</string>
     <string name="settings_player_engine_val_tv">Media3 ExoPlayer · Hardware Decode · Low-RAM Buffer</string>
     <string name="btn_load_more">Load more…</string>
     <string name="settings_image_cache">Image Cache</string>
@@ -239,4 +239,136 @@
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_cache_cleared">Image cache cleared</string>
     <string name="settings_cache_size_mb">%1$.1f MB</string>
+
+    <!-- Batch 1: Friendly Errors, Low-End Mode & Diagnostics -->
+    <string name="err_no_internet">No internet connection or DNS failed. Check your Wi-Fi or Ethernet cable.</string>
+    <string name="err_ssl">Secure connection (SSL) failed. Check device date/time or try http:// URL.</string>
+    <string name="err_not_found">Resource not found on server (HTTP 404). Verify the server URL or playlist path.</string>
+    <string name="err_too_many_requests">Too many requests (HTTP 429). Please wait a moment and try again.</string>
+    <string name="err_server_error">Provider server error (HTTP %1$d). Please try again later.</string>
+
+    <string name="settings_low_end_mode">Low-End Device Mode</string>
+    <string name="settings_low_end_mode_desc">Disables focus animations, lowers image sizes &amp; cache cap (%1$d MB) for 1–2 GB RAM TV boxes</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_desc">Check RAM, video decoders, cache sizes &amp; download speed</string>
+
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_refresh">Refresh Stats</string>
+    <string name="diag_loading">Checking…</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_ram_title">Memory (RAM)</string>
+    <string name="diag_app_heap">App Heap</string>
+    <string name="diag_heap_fmt">%1$.1f / %2$.0f MB</string>
+    <string name="diag_device_ram">Device Free / Total</string>
+    <string name="diag_ram_fmt">%1$d / %2$d MB</string>
+    <string name="diag_low_mem_flag">Low Memory Warning</string>
+    <string name="diag_network_title">Network &amp; Speed</string>
+    <string name="diag_download_speed">Download Speed</string>
+    <string name="diag_mbps_fmt">%1$.2f Mbps</string>
+    <string name="diag_latency">Latency</string>
+    <string name="diag_ms_fmt">%1$d ms</string>
+    <string name="diag_retries">Auto Retries</string>
+    <string name="diag_run_speed_test">Run Speed Test</string>
+    <string name="diag_testing_speed">Measuring…</string>
+    <string name="diag_decoders_title">Video Decoders</string>
+    <string name="diag_decoder_hw">Hardware</string>
+    <string name="diag_decoder_sw">Software only</string>
+    <string name="diag_decoder_none">Not supported</string>
+    <string name="diag_storage_title">Storage &amp; Cache</string>
+    <string name="diag_image_cache">Image Cache</string>
+    <string name="diag_cache_with_limit">%1$.1f / %2$d MB</string>
+    <string name="diag_db_size">Database Size</string>
+    <string name="diag_device_title">Device &amp; Build</string>
+    <string name="diag_android_version">Android Version</string>
+    <string name="diag_device_type">Device Mode</string>
+    <string name="diag_type_tv">Android TV</string>
+    <string name="diag_type_mobile">Mobile / Tablet</string>
+    <string name="diag_build_type">Build</string>
+
+    <!-- Batch 2: Remote Controls, Quick Menu, OSK, Color Buttons & Guide -->
+    <string name="color_action_none">Disabled</string>
+    <string name="color_action_favorites">Favorites</string>
+    <string name="color_action_search">Search</string>
+    <string name="color_action_last_channel">Previous Channel</string>
+    <string name="color_action_live_tv">Live TV</string>
+    <string name="color_action_movies">Movies</string>
+    <string name="color_action_series">Series</string>
+    <string name="color_action_refresh">Refresh Playlist</string>
+    <string name="color_action_settings">Settings</string>
+    <string name="color_action_remote_guide">Remote Guide</string>
+
+    <string name="color_btn_red">Red</string>
+    <string name="color_btn_green">Green</string>
+    <string name="color_btn_yellow">Yellow</string>
+    <string name="color_btn_blue">Blue</string>
+
+    <string name="quick_menu_play">Play / Open</string>
+    <string name="quick_menu_add_fav">Add to Favorites</string>
+    <string name="quick_menu_remove_fav">Remove from Favorites</string>
+    <string name="quick_menu_last_channel">Previous Channel</string>
+
+    <string name="remote_guide_title">Remote Control Guide</string>
+    <string name="guide_ok">Open item or show channel list in player</string>
+    <string name="guide_hold_ok">Open quick action menu (Play, Favorite, Recall)</string>
+    <string name="guide_ch_up_down">Switch to next or previous live channel</string>
+    <string name="guide_digits">Jump directly to channel by number</string>
+    <string name="guide_last_channel">Return to the previously watched channel</string>
+    <string name="guide_seek_hold">Seek backward/forward (accelerates while held)</string>
+    <string name="guide_fast_scroll">Fast scroll through long lists while held</string>
+    <string name="guide_media_keys">Play, Pause, Stop, Rewind, Fast Forward, Next/Prev</string>
+    <string name="guide_menu">Open Settings (or player settings inside player)</string>
+    <string name="guide_back">Step back safely or confirm exit on Home</string>
+    <string name="guide_color_buttons_title">Color Buttons (Customizable in Settings)</string>
+
+    <string name="kb_space">Space</string>
+    <string name="kb_backspace">Del</string>
+    <string name="kb_clear">Clear</string>
+    <string name="kb_done">Done</string>
+    <string name="kb_open">On-screen keyboard</string>
+
+    <string name="player_recall_channel">Previous Channel</string>
+
+    <string name="settings_remote_guide">Remote Control Guide</string>
+    <string name="settings_remote_guide_desc">Quick reference for D-pad, CH+/−, digits, media &amp; color keys</string>
+    <string name="settings_color_buttons">Color Buttons</string>
+    <string name="settings_color_buttons_desc">Press OK on any color key to cycle its assigned action</string>
+
+    <!-- Batch 3: Player Stability, Buffer, Decoder, Audio-Only & External Player -->
+    <string name="settings_buffer_preset">Stream Buffer Size</string>
+    <string name="buffer_fast">Fast</string>
+    <string name="buffer_fast_desc">Instant channel zapping · Lowest RAM (10 MB)</string>
+    <string name="buffer_balanced">Balanced</string>
+    <string name="buffer_balanced_desc">Smooth balance for Wi-Fi &amp; mobile (20 MB)</string>
+    <string name="buffer_stable">Stable</string>
+    <string name="buffer_stable_desc">Reduces freezing on weak connections (32 MB)</string>
+
+    <string name="settings_decoder_mode">Video Decoder</string>
+    <string name="decoder_auto">Auto</string>
+    <string name="decoder_auto_desc">Recommended · Automatic fallback on unsupported codecs</string>
+    <string name="decoder_hw">HW</string>
+    <string name="decoder_hw_desc">Prefer hardware decoder for lowest CPU &amp; battery use</string>
+    <string name="decoder_sw">SW</string>
+    <string name="decoder_sw_desc">Prefer software decoder if video shows green/black screen</string>
+
+    <string name="settings_subtitle_size">Subtitle Size</string>
+    <string name="settings_subtitle_size_desc">Adjust caption text size across Live TV and VOD</string>
+    <string name="player_subtitle_size">Subtitle Size</string>
+
+    <string name="settings_auto_next_ep">Auto-Play Next Episode</string>
+    <string name="settings_auto_next_ep_desc">Show countdown and continue to the next episode automatically</string>
+
+    <string name="settings_skip_intro_sec">Skip Intro Duration</string>
+    <string name="settings_skip_intro_sec_desc">Tap to cycle jump length (%1$d seconds)</string>
+    <string name="player_skip_intro">Skip +%1$ds</string>
+
+    <string name="player_switching_format">Switching stream to %1$s…</string>
+    <string name="player_audio_only">Audio Only</string>
+    <string name="player_show_video">Show Video</string>
+    <string name="player_playing_state">Playing</string>
+    <string name="player_paused_state">Paused</string>
+
+    <string name="player_open_external">Open in External Player</string>
+    <string name="player_external_short">External</string>
+    <string name="err_no_external_player">No external video player app found.</string>
 </resources>

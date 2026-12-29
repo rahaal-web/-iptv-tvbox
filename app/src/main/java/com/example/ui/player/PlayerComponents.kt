@@ -2,8 +2,12 @@ package com.example.ui.player
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Rational
+import android.util.TypedValue
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +44,7 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
@@ -86,7 +91,9 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.example.R
+import com.example.core.preferences.SubtitleSize
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.CardSurfaceHigh
@@ -126,6 +133,16 @@ data class GestureHudState(
 
 val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 val SLEEP_TIMER_OPTIONS_MIN = listOf(0, 15, 30, 60, 90)
+
+/**
+ * Progressive seek step acceleration when holding Left/Right or FF/RW on a TV remote.
+ */
+fun acceleratedSeekStepMs(repeatCount: Int): Long = when {
+    repeatCount >= 12 -> 120_000L
+    repeatCount >= 7 -> 60_000L
+    repeatCount >= 3 -> 30_000L
+    else -> 10_000L
+}
 
 @OptIn(UnstableApi::class)
 fun extractVideoQualityOptions(tracks: Tracks): List<PlayerTrackOption> {
@@ -259,6 +276,89 @@ fun enterPipIfSupported(activity: Activity?): Boolean {
         activity.enterPictureInPictureMode(params)
     } catch (_: Exception) {
         false
+    }
+}
+
+@OptIn(UnstableApi::class)
+fun applyAudioOnlyMode(exoPlayer: ExoPlayer, audioOnly: Boolean) {
+    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnly)
+        .build()
+}
+
+@OptIn(UnstableApi::class)
+fun applySubtitleSize(playerView: PlayerView, size: SubtitleSize) {
+    playerView.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, size.textSizeSp)
+}
+
+fun openInExternalPlayer(context: Context, url: String, title: String): Boolean {
+    return try {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), "video/*")
+            putExtra("title", title)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(intent, context.getString(R.string.player_open_external)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+@Composable
+fun AudioOnlyOverlay(
+    title: String,
+    badge: String,
+    isPlaying: Boolean,
+    onExitAudioOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = CardSurface,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier
+            .border(1.dp, BorderSubtle, RoundedCornerShape(18.dp))
+            .padding(2.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Headphones,
+                contentDescription = null,
+                tint = SoftOrchid,
+                modifier = Modifier.size(48.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = PureWhite,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerBadgePill(text = stringResource(R.string.player_audio_only), accent = true)
+                if (badge.isNotBlank()) PlayerBadgePill(text = badge)
+                PlayerBadgePill(
+                    text = stringResource(if (isPlaying) R.string.player_playing_state else R.string.player_paused_state)
+                )
+            }
+            PlayerControlChip(
+                icon = Icons.Rounded.HighQuality,
+                label = stringResource(R.string.player_show_video),
+                highlighted = true,
+                onClick = onExitAudioOnly,
+                modifier = Modifier.testTag("player_exit_audio_only"),
+            )
+        }
     }
 }
 
@@ -448,6 +548,8 @@ fun PlayerSettingsFloatingPanel(
     onSelectSleepTimer: (Int) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
+    onSelectSubtitleSize: (SubtitleSize) -> Unit = {},
 ) {
     if (!visible) return
     Surface(
@@ -568,6 +670,53 @@ fun PlayerSettingsFloatingPanel(
                         }
                     }
                     PlayerPanelTab.SUBTITLES -> {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.player_subtitle_size),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SubtitleSize.entries.forEach { sz ->
+                                        val isSel = sz == subtitleSize
+                                        var szFocused by remember { mutableStateOf(false) }
+                                        val szShape = RoundedCornerShape(8.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .onFocusChanged { szFocused = it.hasFocus }
+                                                .remoteFocus(szFocused, szShape)
+                                                .clip(szShape)
+                                                .background(if (isSel) ElectricPurple else CardSurfaceHigh)
+                                                .clickable { onSelectSubtitleSize(sz) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = when (sz) {
+                                                    SubtitleSize.SMALL -> "S"
+                                                    SubtitleSize.NORMAL -> "M"
+                                                    SubtitleSize.LARGE -> "L"
+                                                    SubtitleSize.XLARGE -> "XL"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isSel) PureWhite else TextSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             PanelOptionRow(
                                 label = stringResource(R.string.player_off),
@@ -714,13 +863,15 @@ fun VideoSeekBar(
                 .focusable(enabled = enabled)
                 .onPreviewKeyEvent { event ->
                     if (!enabled || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val repeat = event.nativeKeyEvent.repeatCount
+                    val step = acceleratedSeekStepMs(repeat)
                     when (event.key) {
                         Key.DirectionLeft -> {
-                            onStepSeek(-10_000L)
+                            onStepSeek(-step)
                             true
                         }
                         Key.DirectionRight -> {
-                            onStepSeek(10_000L)
+                            onStepSeek(step)
                             true
                         }
                         else -> false

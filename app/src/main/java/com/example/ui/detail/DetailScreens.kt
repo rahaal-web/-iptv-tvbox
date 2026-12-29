@@ -62,8 +62,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
+import com.example.ui.theme.LocalLowEndMode
 import com.example.core.util.ResolvedTrailer
 import com.example.core.util.TrailerHelper
 import com.example.data.local.MovieEntity
@@ -509,14 +515,44 @@ private fun DetailHeroHeader(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val lowEndMode = LocalLowEndMode.current
+    val backdropReq = remember(backdropUrl, lowEndMode) {
+        if (!lowEndMode && backdropUrl.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(backdropUrl)
+                .size(640, 260)
+                .precision(Precision.INEXACT)
+                .bitmapConfig(Bitmap.Config.RGB_565)
+                .allowHardware(false)
+                .crossfade(false)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build()
+        } else null
+    }
+    val posterReq = remember(posterUrl, lowEndMode) {
+        if (posterUrl.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(posterUrl)
+                .size(if (lowEndMode) 140 else 210, if (lowEndMode) 200 else 300)
+                .precision(Precision.INEXACT)
+                .bitmapConfig(Bitmap.Config.RGB_565)
+                .allowHardware(false)
+                .crossfade(false)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build()
+        } else null
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(225.dp),
     ) {
-        if (backdropUrl.isNotBlank()) {
+        if (backdropReq != null) {
             AsyncImage(
-                model = backdropUrl,
+                model = backdropReq,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -584,9 +620,9 @@ private fun DetailHeroHeader(
                 color = CardSurface,
                 shape = RoundedCornerShape(14.dp),
             ) {
-                if (posterUrl.isNotBlank()) {
+                if (posterReq != null) {
                     AsyncImage(
-                        model = posterUrl,
+                        model = posterReq,
                         contentDescription = title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -798,9 +834,25 @@ private fun EpisodeRowCard(
                         .background(CardSurfaceHigh),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (episode.coverUrl.isNotBlank()) {
+                    val epCtx = LocalContext.current
+                    val epLowEnd = LocalLowEndMode.current
+                    val epReq = remember(episode.coverUrl, epLowEnd) {
+                        if (episode.coverUrl.isNotBlank()) {
+                            ImageRequest.Builder(epCtx)
+                                .data(episode.coverUrl)
+                                .size(if (epLowEnd) 128 else 192, if (epLowEnd) 78 else 116)
+                                .precision(Precision.INEXACT)
+                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                .allowHardware(false)
+                                .crossfade(false)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .diskCachePolicy(CachePolicy.ENABLED)
+                                .build()
+                        } else null
+                    }
+                    if (epReq != null) {
                         AsyncImage(
-                            model = episode.coverUrl,
+                            model = epReq,
                             contentDescription = episode.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

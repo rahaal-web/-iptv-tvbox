@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -109,6 +111,9 @@ import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.core.player.SharedPlayerManager
 import com.example.core.preferences.AspectRatioMode
+import com.example.core.preferences.BufferPreset
+import com.example.core.preferences.DecoderMode
+import com.example.core.preferences.SubtitleSize
 import com.example.data.local.MovieEntity
 import com.example.data.local.SeriesEntity
 import com.example.data.model.EpisodeItem
@@ -160,6 +165,12 @@ fun VodPlayerScreen(
     repository: IptvRepository,
     onAspectRatioChange: (AspectRatioMode) -> Unit,
     onBack: () -> Unit,
+    bufferPreset: BufferPreset = BufferPreset.FAST,
+    decoderMode: DecoderMode = DecoderMode.AUTO,
+    subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
+    autoNextEpisode: Boolean = true,
+    skipIntroSeconds: Int = 85,
+    onSubtitleSizeChange: (SubtitleSize) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -176,6 +187,7 @@ fun VodPlayerScreen(
     var isBuffering by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
+    var isAudioOnly by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
     var hasOverlayFocus by remember { mutableStateOf(false) }
@@ -183,6 +195,8 @@ fun VodPlayerScreen(
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var activePanelTab by remember { mutableStateOf(PlayerPanelTab.QUALITY) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var reconnectAttempt by remember { mutableIntStateOf(0) }
+    val maxReconnectAttempts = 3
     var positionMs by remember { mutableLongStateOf(0L) }
     var bufferedPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -216,8 +230,10 @@ fun VodPlayerScreen(
     val playPauseFocusRequester = remember { FocusRequester() }
     PlayerLandscapeFullscreenEffect(activity)
 
-    // Acquire single shared hardware-decoded ExoPlayer instance
-    val exoPlayer = remember(playerManager) { playerManager.acquire() }
+    // Acquire single shared ExoPlayer instance tuned to user's buffer & decoder settings
+    val exoPlayer = remember(playerManager, bufferPreset, decoderMode) {
+        playerManager.acquire(bufferPreset, decoderMode)
+    }
 
     LaunchedEffect(Unit) {
         runCatching { rootFocusRequester.requestFocus() }
@@ -269,6 +285,7 @@ fun VodPlayerScreen(
     LaunchedEffect(target) {
         errorMessage = null
         isBuffering = true
+        reconnectAttempt = 0
         autoNextCountdown = -1
         selectedQualityId = null
         selectedAudioId = null
@@ -294,6 +311,24 @@ fun VodPlayerScreen(
             exoPlayer.setPlaybackSpeed(playbackSpeed)
             if (startPos > 0L) exoPlayer.seekTo(startPos)
             exoPlayer.playWhenReady = true
+            applyAudioOnlyMode(exoPlayer, isAudioOnly)
+        }
+    }
+
+    // Stall watchdog: auto-reconnect preserving current playback position
+    LaunchedEffect(isBuffering, errorMessage, streamUrl) {
+        if (isBuffering && errorMessage == null && !streamUrl.isNullOrBlank()) {
+            delay(16_000L)
+            if (isBuffering && errorMessage == null && exoPlayer.playWhenReady && reconnectAttempt < maxReconnectAttempts) {
+                reconnectAttempt++
+                val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                streamUrl?.let { url ->
+                    exoPlayer.setMediaItem(MediaItem.fromUri(url))
+                    exoPlayer.prepare()
+                    if (resumePos > 0L) exoPlayer.seekTo(resumePos)
+                    exoPlayer.playWhenReady = true
+                }
+            }
         }
     }
 
@@ -366,11 +401,13 @@ fun VodPlayerScreen(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
+                    reconnectAttempt = 0
+                    errorMessage = null
                     qualityBadge = detectVideoQualityBadge(exoPlayer)
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     persistProgress()
-                    if (nextEpisode != null) {
+                    if (autoNextEpisode && nextEpisode != null) {
                         autoNextCountdown = 5
                     }
                 }
@@ -391,14 +428,30 @@ fun VodPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                isBuffering = false
-                errorMessage = error.localizedMessage ?: "Playback failed"
+                if (reconnectAttempt < maxReconnectAttempts && !streamUrl.isNullOrBlank()) {
+                    reconnectAttempt++
+                    isBuffering = true
+                    val resumePos = positionMs.coerceAtLeast(0L)
+                    scope.launch {
+                        delay(1500L * reconnectAttempt)
+                        streamUrl?.let { url ->
+                            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+                            exoPlayer.prepare()
+                            if (resumePos > 0L) exoPlayer.seekTo(resumePos)
+                            exoPlayer.playWhenReady = true
+                        }
+                    }
+                } else {
+                    isBuffering = false
+                    errorMessage = error.localizedMessage ?: "Playback failed"
+                }
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
             persistProgress()
             exoPlayer.removeListener(listener)
+            applyAudioOnlyMode(exoPlayer, false)
             exoPlayer.setPlaybackSpeed(1.0f)
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
@@ -457,21 +510,61 @@ fun VodPlayerScreen(
             .onPreviewKeyEvent { ev ->
                 val native = ev.nativeKeyEvent
                 if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                if (showSettingsPanel || showEpisodesDrawer || isLocked) return@onPreviewKeyEvent false
+                val code = native.keyCode
+                if (isLocked) return@onPreviewKeyEvent false
 
-                // Dedicated media FF / RW remote keys work anytime
-                if (native.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
-                    seekBy(10_000L)
+                // Menu / Settings key toggles player settings panel
+                if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
+                    showEpisodesDrawer = false
+                    showSettingsPanel = !showSettingsPanel
+                    showControls = true
                     return@onPreviewKeyEvent true
                 }
-                if (native.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
-                    seekBy(-10_000L)
-                    return@onPreviewKeyEvent true
+
+                if (showSettingsPanel || showEpisodesDrawer) return@onPreviewKeyEvent false
+
+                val seekStep = acceleratedSeekStepMs(native.repeatCount)
+                when (code) {
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        seekBy(seekStep)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        seekBy(-seekStep)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        exoPlayer.play()
+                        showControls = true
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        exoPlayer.pause()
+                        showControls = true
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        showControls = true
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_STOP -> {
+                        exoPlayer.pause()
+                        persistProgress()
+                        showControls = true
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        if (nextEpisode != null) {
+                            playNextEpisode()
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                 }
 
                 if (!showControls) {
-                    when (native.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             showControls = true
                             scope.launch {
@@ -481,11 +574,11 @@ fun VodPlayerScreen(
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            seekBy(-10_000L)
+                            seekBy(-seekStep)
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            seekBy(10_000L)
+                            seekBy(seekStep)
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -529,8 +622,10 @@ fun VodPlayerScreen(
                         val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.85f)
                         if (change.position.x < size.width / 2f) {
                             currentBrightness = (currentBrightness + delta).coerceIn(0.02f, 1f)
-                            activity?.window?.attributes = activity?.window?.attributes?.apply {
-                                screenBrightness = currentBrightness
+                            activity?.window?.let { win ->
+                                win.attributes = win.attributes.apply {
+                                    screenBrightness = currentBrightness
+                                }
                             }
                             gestureHud = GestureHudState(
                                 type = GestureHudType.BRIGHTNESS,
@@ -608,9 +703,29 @@ fun VodPlayerScreen(
                     AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     AspectRatioMode.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                 }
+                applySubtitleSize(view, subtitleSize)
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (isAudioOnly) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PureBlack),
+                contentAlignment = Alignment.Center,
+            ) {
+                AudioOnlyOverlay(
+                    title = title,
+                    badge = subtitle,
+                    isPlaying = isPlaying,
+                    onExitAudioOnly = {
+                        isAudioOnly = false
+                        applyAudioOnlyMode(exoPlayer, false)
+                    },
+                )
+            }
+        }
 
         GestureHudOverlay(
             hud = gestureHud,
@@ -620,13 +735,27 @@ fun VodPlayerScreen(
         )
 
         if (isBuffering && errorMessage == null) {
-            CircularProgressIndicator(
-                color = ElectricPurple,
-                strokeWidth = 3.5.dp,
+            Column(
                 modifier = Modifier
-                    .size(46.dp)
-                    .align(Alignment.Center),
-            )
+                    .align(Alignment.Center)
+                    .background(PureBlack.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(
+                    color = ElectricPurple,
+                    strokeWidth = 3.5.dp,
+                    modifier = Modifier.size(42.dp),
+                )
+                if (reconnectAttempt > 0) {
+                    Text(
+                        text = stringResource(R.string.player_reconnecting, reconnectAttempt, maxReconnectAttempts),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PureWhite,
+                    )
+                }
+            }
         }
 
         errorMessage?.let { msg ->
@@ -975,6 +1104,24 @@ fun VodPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            if (target !is VodPlaybackTarget.Trailer) {
+                                PlayerControlChip(
+                                    icon = Icons.Rounded.SkipNext,
+                                    label = stringResource(R.string.player_skip_intro, skipIntroSeconds),
+                                    onClick = { seekBy(skipIntroSeconds * 1000L) },
+                                    modifier = Modifier.testTag("vod_player_skip_intro"),
+                                )
+                            }
+                            PlayerControlChip(
+                                icon = Icons.Rounded.Headphones,
+                                label = stringResource(R.string.player_audio_only),
+                                highlighted = isAudioOnly,
+                                onClick = {
+                                    isAudioOnly = !isAudioOnly
+                                    applyAudioOnlyMode(exoPlayer, isAudioOnly)
+                                },
+                                modifier = Modifier.testTag("vod_player_audio_only_button"),
+                            )
                             PlayerControlChip(
                                 icon = Icons.Rounded.Speed,
                                 label = if (playbackSpeed == 1.0f) "1.0x" else "${playbackSpeed}x",
@@ -1019,6 +1166,25 @@ fun VodPlayerScreen(
                                 ),
                                 onClick = { onAspectRatioChange(aspectRatioMode.next()) },
                                 modifier = Modifier.testTag("vod_player_aspect_button"),
+                            )
+                            PlayerControlChip(
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                label = stringResource(R.string.player_external_short),
+                                onClick = {
+                                    val url = streamUrl
+                                    if (!url.isNullOrBlank()) {
+                                        exoPlayer.pause()
+                                        persistProgress()
+                                        if (!openInExternalPlayer(context, url, title)) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.err_no_external_player),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("vod_player_external_button"),
                             )
                         }
                     }
@@ -1066,6 +1232,8 @@ fun VodPlayerScreen(
                 showSettingsPanel = false
                 runCatching { rootFocusRequester.requestFocus() }
             },
+            subtitleSize = subtitleSize,
+            onSelectSubtitleSize = onSubtitleSizeChange,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
 

@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -50,6 +51,8 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -107,7 +110,10 @@ import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.core.player.SharedPlayerManager
 import com.example.core.preferences.AspectRatioMode
+import com.example.core.preferences.BufferPreset
+import com.example.core.preferences.DecoderMode
 import com.example.core.preferences.StreamFormat
+import com.example.core.preferences.SubtitleSize
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
 import com.example.data.repository.IptvRepository
@@ -130,6 +136,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.findActivity
 import com.example.ui.theme.remoteFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val DRAWER_PAGE_SIZE = 40
@@ -147,6 +154,10 @@ fun LivePlayerScreen(
     onAspectRatioChange: (AspectRatioMode) -> Unit,
     onToggleFavorite: (LiveChannelEntity) -> Unit,
     onBack: () -> Unit,
+    bufferPreset: BufferPreset = BufferPreset.FAST,
+    decoderMode: DecoderMode = DecoderMode.AUTO,
+    subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
+    onSubtitleSizeChange: (SubtitleSize) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -159,11 +170,16 @@ fun LivePlayerScreen(
     val sleepTriggeredMsg = stringResource(R.string.player_sleep_triggered)
 
     var currentChannel by remember(initialChannel.streamId) { mutableStateOf(initialChannel) }
+    var previousChannelId by remember { mutableStateOf("") }
     var activeCategoryId by remember { mutableStateOf(initialCategoryId.ifBlank { CAT_ALL }) }
+    var categoryName by remember { mutableStateOf("") }
+    var activeFormat by remember(streamFormat) { mutableStateOf(streamFormat) }
+    var triedFallbackFormat by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf<String?>(null) }
     var isBuffering by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
+    var isAudioOnly by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
     var hasOverlayFocus by remember { mutableStateOf(false) }
@@ -211,11 +227,17 @@ fun LivePlayerScreen(
 
     PlayerLandscapeFullscreenEffect(activity)
 
-    // Acquire single shared hardware-decoded ExoPlayer instance
-    val exoPlayer = remember(playerManager) { playerManager.acquire() }
+    // Acquire single shared ExoPlayer instance tuned to user's buffer & decoder settings
+    val exoPlayer = remember(playerManager, bufferPreset, decoderMode) {
+        playerManager.acquire(bufferPreset, decoderMode)
+    }
 
     LaunchedEffect(Unit) {
         runCatching { rootFocusRequester.requestFocus() }
+        val savedPrev = repository.preferences.state.first().previousLiveChannelId
+        if (savedPrev.isNotBlank() && savedPrev != currentChannel.streamId) {
+            previousChannelId = savedPrev
+        }
     }
 
     // Load lazy channel drawer pages
@@ -288,6 +310,10 @@ fun LivePlayerScreen(
         scope.launch {
             val found = repository.getChannelByNumber(accountId, num)
             if (found != null) {
+                if (found.streamId != currentChannel.streamId) {
+                    previousChannelId = currentChannel.streamId
+                    repository.preferences.setPreviousLiveChannel(currentChannel.streamId)
+                }
                 currentChannel = found
                 showControls = true
             } else {
@@ -349,8 +375,13 @@ fun LivePlayerScreen(
         Toast.makeText(context, sleepTriggeredMsg, Toast.LENGTH_LONG).show()
     }
 
-    // Load stream URL & persist last watched/focused channel
-    LaunchedEffect(currentChannel.streamId, streamFormat, accountId) {
+    // Fetch category label for Channel Info Bar
+    LaunchedEffect(currentChannel.categoryId, accountId) {
+        categoryName = repository.getLiveCategoryName(accountId, currentChannel.categoryId).orEmpty()
+    }
+
+    // Load stream URL & persist last/previous channel for remote recall
+    LaunchedEffect(currentChannel.streamId, activeFormat, accountId) {
         errorMessage = null
         isBuffering = true
         reconnectAttempt = 0
@@ -359,8 +390,12 @@ fun LivePlayerScreen(
         selectedSubtitleId = null
         qualityBadge = ""
         repository.markChannelWatched(accountId, currentChannel.streamId)
+        val prevStored = previousChannelId
+        if (prevStored.isNotBlank() && prevStored != currentChannel.streamId) {
+            repository.preferences.setPreviousLiveChannel(prevStored)
+        }
         repository.preferences.setLastLiveChannel(currentChannel.streamId)
-        val resolved = repository.buildPlaybackUrl(accountId, currentChannel, streamFormat)
+        val resolved = repository.buildPlaybackUrl(accountId, currentChannel, activeFormat)
         streamUrl = resolved
         if (resolved.isNullOrBlank()) {
             isBuffering = false
@@ -369,6 +404,39 @@ fun LivePlayerScreen(
             exoPlayer.setMediaItem(MediaItem.fromUri(resolved))
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
+            applyAudioOnlyMode(exoPlayer, isAudioOnly)
+        }
+    }
+
+    // Reset format fallback state only when switching to a different channel
+    LaunchedEffect(currentChannel.streamId) {
+        triedFallbackFormat = false
+        activeFormat = streamFormat
+    }
+
+    // Stall watchdog: auto-reconnect if buffering hangs > 14s
+    LaunchedEffect(isBuffering, errorMessage, streamUrl, currentChannel.streamId) {
+        if (isBuffering && errorMessage == null && !streamUrl.isNullOrBlank()) {
+            delay(14_000L)
+            if (isBuffering && errorMessage == null && exoPlayer.playWhenReady) {
+                if (reconnectAttempt < maxReconnectAttempts) {
+                    reconnectAttempt++
+                    streamUrl?.let { url ->
+                        exoPlayer.setMediaItem(MediaItem.fromUri(url))
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = true
+                    }
+                } else if (!triedFallbackFormat && currentChannel.directStreamUrl.isBlank()) {
+                    triedFallbackFormat = true
+                    val alt = if (activeFormat == StreamFormat.M3U8) StreamFormat.TS else StreamFormat.M3U8
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.player_switching_format, alt.ext.uppercase()),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    activeFormat = alt
+                }
+            }
         }
     }
 
@@ -410,6 +478,16 @@ fun LivePlayerScreen(
                             exoPlayer.playWhenReady = true
                         }
                     }
+                } else if (!triedFallbackFormat && currentChannel.directStreamUrl.isBlank()) {
+                    // Auto-switch between HLS (.m3u8) and MPEG-TS (.ts) on live stream failure
+                    triedFallbackFormat = true
+                    val alt = if (activeFormat == StreamFormat.M3U8) StreamFormat.TS else StreamFormat.M3U8
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.player_switching_format, alt.ext.uppercase()),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    activeFormat = alt
                 } else {
                     isBuffering = false
                     errorMessage = error.localizedMessage ?: "Stream interrupted"
@@ -419,9 +497,31 @@ fun LivePlayerScreen(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
+            applyAudioOnlyMode(exoPlayer, false)
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
             playerManager.release()
+        }
+    }
+
+    fun switchToChannel(target: LiveChannelEntity) {
+        if (target.streamId == currentChannel.streamId) return
+        previousChannelId = currentChannel.streamId
+        scope.launch {
+            repository.preferences.setPreviousLiveChannel(currentChannel.streamId)
+        }
+        currentChannel = target
+        showControls = true
+    }
+
+    fun switchToPreviousChannel() {
+        val prevId = previousChannelId
+        if (prevId.isBlank() || prevId == currentChannel.streamId) return
+        scope.launch {
+            val found = repository.getChannelById(accountId, prevId)
+            if (found != null) {
+                switchToChannel(found)
+            }
         }
     }
 
@@ -434,8 +534,7 @@ fun LivePlayerScreen(
                 next = next,
             )
             if (target != null) {
-                currentChannel = target
-                showControls = true
+                switchToChannel(target)
             }
         }
     }
@@ -510,12 +609,36 @@ fun LivePlayerScreen(
                 }
 
                 // Channel Up/Down always switch channel immediately
-                if (code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_UP) {
+                if (code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_MEDIA_NEXT) {
                     switchRelative(next = true)
                     return@onPreviewKeyEvent true
                 }
-                if (code == KeyEvent.KEYCODE_CHANNEL_DOWN || code == KeyEvent.KEYCODE_PAGE_DOWN) {
+                if (code == KeyEvent.KEYCODE_CHANNEL_DOWN || code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                     switchRelative(next = false)
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_LAST_CHANNEL) {
+                    switchToPreviousChannel()
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                    exoPlayer.play()
+                    showControls = true
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                    exoPlayer.pause()
+                    showControls = true
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                    showControls = true
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_MEDIA_STOP) {
+                    exoPlayer.pause()
+                    showControls = true
                     return@onPreviewKeyEvent true
                 }
 
@@ -528,6 +651,15 @@ fun LivePlayerScreen(
                 // Numeric confirm with OK
                 if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && digitBuffer.isNotEmpty()) {
                     jumpToChannelNumber(digitBuffer)
+                    return@onPreviewKeyEvent true
+                }
+
+                if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
+                    showSettingsPanel = true
+                    return@onPreviewKeyEvent true
+                }
+                if (code == KeyEvent.KEYCODE_INFO || code == KeyEvent.KEYCODE_GUIDE) {
+                    showControls = !showControls
                     return@onPreviewKeyEvent true
                 }
 
@@ -560,17 +692,10 @@ fun LivePlayerScreen(
                                 false
                             }
                         }
-                        KeyEvent.KEYCODE_MENU -> {
-                            showSettingsPanel = true
-                            true
-                        }
                         else -> false
                     }
                 } else {
-                    if (code == KeyEvent.KEYCODE_MENU) {
-                        showSettingsPanel = true
-                        true
-                    } else false
+                    false
                 }
             }
             .pointerInput(isLocked, showChannelDrawer, showCategoriesDrawer, showSettingsPanel) {
@@ -594,8 +719,10 @@ fun LivePlayerScreen(
                         val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.85f)
                         if (change.position.x < size.width / 2f) {
                             currentBrightness = (currentBrightness + delta).coerceIn(0.02f, 1f)
-                            activity?.window?.attributes = activity?.window?.attributes?.apply {
-                                screenBrightness = currentBrightness
+                            activity?.window?.let { win ->
+                                win.attributes = win.attributes.apply {
+                                    screenBrightness = currentBrightness
+                                }
                             }
                             gestureHud = GestureHudState(
                                 type = GestureHudType.BRIGHTNESS,
@@ -641,9 +768,29 @@ fun LivePlayerScreen(
                     AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     AspectRatioMode.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                 }
+                applySubtitleSize(view, subtitleSize)
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (isAudioOnly) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PureBlack),
+                contentAlignment = Alignment.Center,
+            ) {
+                AudioOnlyOverlay(
+                    title = "#${currentChannel.num}  ${currentChannel.name}",
+                    badge = activeFormat.ext.uppercase(),
+                    isPlaying = isPlaying,
+                    onExitAudioOnly = {
+                        isAudioOnly = false
+                        applyAudioOnlyMode(exoPlayer, false)
+                    },
+                )
+            }
+        }
 
         // Numeric Jump OSD (0-9 remote entry)
         if (digitBuffer.isNotEmpty()) {
@@ -799,10 +946,26 @@ fun LivePlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             LiveBadge()
+                            if (categoryName.isNotBlank()) {
+                                Text(
+                                    text = categoryName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             if (qualityBadge.isNotBlank()) {
                                 PlayerBadgePill(text = qualityBadge, accent = true)
                             }
-                            PlayerBadgePill(text = streamFormat.ext.uppercase())
+                            PlayerBadgePill(text = activeFormat.ext.uppercase())
+                            PlayerBadgePill(
+                                text = when (decoderMode) {
+                                    DecoderMode.AUTO -> "AUTO"
+                                    DecoderMode.HARDWARE -> "HW"
+                                    DecoderMode.SOFTWARE -> "SW"
+                                }
+                            )
                             if (sleepRemainingMin > 0) {
                                 PlayerBadgePill(text = stringResource(R.string.player_sleep_left, sleepRemainingMin))
                             }
@@ -836,6 +999,14 @@ fun LivePlayerScreen(
                         },
                         modifier = Modifier.testTag("player_categories_button"),
                     )
+                    if (previousChannelId.isNotBlank() && previousChannelId != currentChannel.streamId) {
+                        PlayerGlassIconButton(
+                            icon = Icons.Rounded.History,
+                            contentDescription = stringResource(R.string.player_recall_channel),
+                            onClick = { switchToPreviousChannel() },
+                            modifier = Modifier.testTag("player_recall_button"),
+                        )
+                    }
                     PlayerGlassIconButton(
                         icon = Icons.AutoMirrored.Rounded.List,
                         contentDescription = stringResource(R.string.player_channels_drawer),
@@ -963,6 +1134,33 @@ fun LivePlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            if (currentChannel.directStreamUrl.isBlank()) {
+                                PlayerControlChip(
+                                    icon = Icons.Rounded.Refresh,
+                                    label = activeFormat.ext.uppercase(),
+                                    onClick = {
+                                        triedFallbackFormat = false
+                                        val alt = if (activeFormat == StreamFormat.M3U8) StreamFormat.TS else StreamFormat.M3U8
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.player_switching_format, alt.ext.uppercase()),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        activeFormat = alt
+                                    },
+                                    modifier = Modifier.testTag("player_format_toggle"),
+                                )
+                            }
+                            PlayerControlChip(
+                                icon = Icons.Rounded.Headphones,
+                                label = stringResource(R.string.player_audio_only),
+                                highlighted = isAudioOnly,
+                                onClick = {
+                                    isAudioOnly = !isAudioOnly
+                                    applyAudioOnlyMode(exoPlayer, isAudioOnly)
+                                },
+                                modifier = Modifier.testTag("player_audio_only_button"),
+                            )
                             PlayerControlChip(
                                 icon = Icons.Rounded.ClosedCaption,
                                 label = stringResource(R.string.player_subtitles),
@@ -1012,6 +1210,24 @@ fun LivePlayerScreen(
                                 onClick = { onAspectRatioChange(aspectRatioMode.next()) },
                                 modifier = Modifier.testTag("player_aspect_button"),
                             )
+                            PlayerControlChip(
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                label = stringResource(R.string.player_external_short),
+                                onClick = {
+                                    val url = streamUrl
+                                    if (!url.isNullOrBlank()) {
+                                        exoPlayer.pause()
+                                        if (!openInExternalPlayer(context, url, currentChannel.name)) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.err_no_external_player),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("player_external_button"),
+                            )
                         }
                     }
                 }
@@ -1055,6 +1271,8 @@ fun LivePlayerScreen(
                 showSettingsPanel = false
                 runCatching { rootFocusRequester.requestFocus() }
             },
+            subtitleSize = subtitleSize,
+            onSelectSubtitleSize = onSubtitleSizeChange,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
 
@@ -1229,7 +1447,7 @@ fun LivePlayerScreen(
                                     .clip(itemShape)
                                     .background(if (selected) ElectricPurple else CardSurfaceHigh)
                                     .clickable {
-                                        currentChannel = ch
+                                        switchToChannel(ch)
                                         showChannelDrawer = false
                                         runCatching { rootFocusRequester.requestFocus() }
                                     }

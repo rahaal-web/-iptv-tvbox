@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
@@ -24,8 +25,25 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+
+data class NetworkSpeedSample(
+    val latencyMs: Long = 0L,
+    val speedMbps: Double = 0.0,
+    val bytesRead: Long = 0L,
+    val retriesCount: Int = 0,
+    val measuredAtMs: Long = 0L,
+)
 
 class IptvNetworkClient {
+
+    @Volatile
+    var lastSpeedSample: NetworkSpeedSample = NetworkSpeedSample()
+        private set
+
+    @Volatile
+    var totalRetries: Int = 0
+        private set
 
     val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -33,11 +51,56 @@ class IptvNetworkClient {
         .writeTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .retryOnConnectionFailure(true)
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
                 .header("User-Agent", "RahaalTv/1.0 (Android; IPTV)")
                 .build()
-            chain.proceed(request)
+            val maxRetries = 2
+            var attempt = 0
+            val startNs = System.nanoTime()
+            var lastException: IOException? = null
+            while (attempt <= maxRetries) {
+                try {
+                    val response: Response = chain.proceed(request)
+                    val retryableHttp = response.code == 429 ||
+                        response.code == 502 || response.code == 503 || response.code == 504
+                    if (retryableHttp && attempt < maxRetries && !chain.call().isCanceled()) {
+                        response.close()
+                        attempt++
+                        totalRetries++
+                        try {
+                            Thread.sleep(if (attempt == 1) 400L else 1000L)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            throw IOException("Request interrupted")
+                        }
+                        continue
+                    }
+                    val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
+                    if (latencyMs in 1L..60_000L) {
+                        lastSpeedSample = lastSpeedSample.copy(
+                            latencyMs = latencyMs,
+                            retriesCount = totalRetries,
+                        )
+                    }
+                    return@addInterceptor response
+                } catch (e: IOException) {
+                    lastException = e
+                    if (e is SSLException || chain.call().isCanceled() || attempt >= maxRetries) {
+                        throw e
+                    }
+                    attempt++
+                    totalRetries++
+                    try {
+                        Thread.sleep(if (attempt == 1) 400L else 1000L)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw e
+                    }
+                }
+            }
+            throw lastException ?: IOException("Request failed after retries")
         }
         .build()
 
@@ -108,10 +171,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(streamsUrl).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    if (response.code == 401 || response.code == 403 || response.code == 404) {
-                        return@withContext IptvResult.Failure(IptvError.AuthFailed)
-                    }
-                    return@withContext IptvResult.Failure(IptvError.HttpError(response.code))
+                    return@withContext IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val body = response.body ?: return@withContext IptvResult.Failure(IptvError.InvalidResponse)
                 val reader = JsonReader(BufferedReader(body.charStream(), 16 * 1024))
@@ -208,7 +268,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(streamsUrl).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext IptvResult.Failure(IptvError.HttpError(response.code))
+                    return@withContext IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val body = response.body ?: return@withContext IptvResult.Failure(IptvError.InvalidResponse)
                 JsonReader(BufferedReader(body.charStream(), 16 * 1024)).use { jr ->
@@ -307,7 +367,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(seriesUrl).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext IptvResult.Failure(IptvError.HttpError(response.code))
+                    return@withContext IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val body = response.body ?: return@withContext IptvResult.Failure(IptvError.InvalidResponse)
                 JsonReader(BufferedReader(body.charStream(), 16 * 1024)).use { jr ->
@@ -406,10 +466,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(catUrl).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    if (response.code == 401 || response.code == 403 || response.code == 404) {
-                        return IptvResult.Failure(IptvError.AuthFailed)
-                    }
-                    return IptvResult.Failure(IptvError.HttpError(response.code))
+                    return IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val body = response.body ?: return IptvResult.Success(Unit)
                 JsonReader(BufferedReader(body.charStream(), 8 * 1024)).use { jr ->
@@ -470,7 +527,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(cleaned).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext IptvResult.Failure(IptvError.HttpError(response.code))
+                    return@withContext IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val body = response.body ?: return@withContext IptvResult.Failure(IptvError.InvalidResponse)
                 val stats = body.charStream().use { reader ->
@@ -592,10 +649,7 @@ class IptvNetworkClient {
             val request = Request.Builder().url(url).build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    if (response.code == 401 || response.code == 403 || response.code == 404) {
-                        return IptvResult.Failure(IptvError.AuthFailed)
-                    }
-                    return IptvResult.Failure(IptvError.HttpError(response.code))
+                    return IptvResult.Failure(mapHttpCode(response.code))
                 }
                 val text = response.body?.string().orEmpty()
                 if (text.isBlank()) {
@@ -859,9 +913,60 @@ class IptvNetworkClient {
         return if (v.equals("null", ignoreCase = true) || v.equals("false", ignoreCase = true)) "" else v
     }
 
+    suspend fun measureDownloadSpeed(targetUrl: String? = null): IptvResult<NetworkSpeedSample> =
+        withContext(Dispatchers.IO) {
+            val probeUrl = targetUrl?.trim()?.takeIf { it.toHttpUrlOrNull() != null }
+                ?: "https://speed.cloudflare.com/__down?bytes=524288"
+            try {
+                val t0 = System.nanoTime()
+                val req = Request.Builder().url(probeUrl).build()
+                okHttpClient.newCall(req).execute().use { response ->
+                    val latencyMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
+                    if (!response.isSuccessful) {
+                        return@withContext IptvResult.Failure(mapHttpCode(response.code))
+                    }
+                    val stream = response.body?.byteStream()
+                        ?: return@withContext IptvResult.Failure(IptvError.InvalidResponse)
+                    val buffer = ByteArray(16 * 1024)
+                    var totalRead = 0L
+                    val maxBytes = 512L * 1024L
+                    val downloadStart = System.nanoTime()
+                    while (totalRead < maxBytes) {
+                        val read = stream.read(buffer)
+                        if (read <= 0) break
+                        totalRead += read
+                    }
+                    val elapsedSec = ((System.nanoTime() - downloadStart) / 1_000_000_000.0)
+                        .coerceAtLeast(0.001)
+                    val mbps = (totalRead * 8.0 / 1_000_000.0) / elapsedSec
+                    val sample = NetworkSpeedSample(
+                        latencyMs = latencyMs,
+                        speedMbps = mbps,
+                        bytesRead = totalRead,
+                        retriesCount = totalRetries,
+                        measuredAtMs = System.currentTimeMillis(),
+                    )
+                    lastSpeedSample = sample
+                    IptvResult.Success(sample)
+                }
+            } catch (e: Exception) {
+                IptvResult.Failure(mapException(e))
+            }
+        }
+
+    private fun mapHttpCode(code: Int): IptvError = when (code) {
+        401, 403 -> IptvError.AuthFailed
+        404 -> IptvError.NotFound
+        429 -> IptvError.TooManyRequests
+        in 500..599 -> IptvError.ServerError(code)
+        else -> IptvError.HttpError(code)
+    }
+
     private fun mapException(e: Exception): IptvError = when (e) {
         is SocketTimeoutException -> IptvError.Timeout
-        is UnknownHostException, is ConnectException -> IptvError.NetworkUnreachable
+        is SSLException -> IptvError.SslError
+        is UnknownHostException -> IptvError.NoInternet
+        is ConnectException -> IptvError.NetworkUnreachable
         is IOException -> IptvError.NetworkUnreachable
         else -> IptvError.Generic(e.localizedMessage ?: "Unknown error")
     }

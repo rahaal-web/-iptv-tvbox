@@ -55,6 +55,9 @@ interface LiveDao {
     @Query("SELECT * FROM live_categories WHERE accountId = :accountId ORDER BY sortOrder ASC, name ASC LIMIT :limit OFFSET :offset")
     suspend fun getCategoriesPage(accountId: Long, limit: Int, offset: Int): List<LiveCategoryEntity>
 
+    @Query("SELECT name FROM live_categories WHERE accountId = :accountId AND categoryId = :categoryId LIMIT 1")
+    suspend fun getCategoryName(accountId: Long, categoryId: String): String?
+
     @Query("SELECT * FROM live_channels WHERE accountId = :accountId ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
     suspend fun getChannelsPageAll(accountId: Long, limit: Int, offset: Int): List<LiveChannelEntity>
 

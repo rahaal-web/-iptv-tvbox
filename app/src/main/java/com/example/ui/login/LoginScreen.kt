@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -83,6 +84,7 @@ import com.example.data.model.AccountProfile
 import com.example.data.model.ProviderType
 import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.LanguageToggleChip
+import com.example.ui.components.OnScreenKeyboardDialog
 import com.example.ui.components.RahaalAtmosphereBackground
 import com.example.ui.components.RahaalBrandLogo
 import com.example.ui.components.asMessage
@@ -177,6 +179,7 @@ fun LoginScreen(
                         LoginFormCard(
                             uiState = uiState,
                             viewModel = viewModel,
+                            languageCode = languageCode,
                             onLoginSuccess = onLoginSuccess,
                             modifier = Modifier.weight(1.2f),
                         )
@@ -201,6 +204,7 @@ fun LoginScreen(
                         LoginFormCard(
                             uiState = uiState,
                             viewModel = viewModel,
+                            languageCode = languageCode,
                             onLoginSuccess = onLoginSuccess,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -254,14 +258,18 @@ fun LoginScreen(
     }
 }
 
+private enum class LoginOskField { PROFILE, SERVER_URL, USERNAME, PASSWORD, M3U_URL }
+
 @Composable
 private fun LoginFormCard(
     uiState: LoginUiState,
     viewModel: LoginViewModel,
+    languageCode: String,
     onLoginSuccess: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
+    var activeOskField by remember { mutableStateOf<LoginOskField?>(null) }
 
     Surface(
         modifier = modifier
@@ -327,6 +335,9 @@ private fun LoginFormCard(
                 placeholder = stringResource(R.string.hint_profile_name),
                 leadingIcon = Icons.Rounded.Badge,
                 imeAction = ImeAction.Next,
+                trailingIcon = {
+                    OskTriggerIconButton(onClick = { activeOskField = LoginOskField.PROFILE })
+                },
                 modifier = Modifier.testTag("profile_name_input"),
             )
 
@@ -339,6 +350,9 @@ private fun LoginFormCard(
                     leadingIcon = Icons.Rounded.Dns,
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next,
+                    trailingIcon = {
+                        OskTriggerIconButton(onClick = { activeOskField = LoginOskField.SERVER_URL })
+                    },
                     modifier = Modifier.testTag("server_url_input"),
                 )
                 RahaalTextField(
@@ -348,6 +362,9 @@ private fun LoginFormCard(
                     placeholder = stringResource(R.string.hint_username),
                     leadingIcon = Icons.Rounded.Person,
                     imeAction = ImeAction.Next,
+                    trailingIcon = {
+                        OskTriggerIconButton(onClick = { activeOskField = LoginOskField.USERNAME })
+                    },
                     modifier = Modifier.testTag("username_input"),
                 )
                 RahaalTextField(
@@ -361,12 +378,15 @@ private fun LoginFormCard(
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     onDone = { viewModel.submit(onLoginSuccess) },
                     trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = stringResource(R.string.label_password),
-                                tint = TextSecondary,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OskTriggerIconButton(onClick = { activeOskField = LoginOskField.PASSWORD })
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(R.string.label_password),
+                                    tint = TextSecondary,
+                                )
+                            }
                         }
                     },
                     modifier = Modifier.testTag("password_input"),
@@ -381,6 +401,9 @@ private fun LoginFormCard(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
                     onDone = { viewModel.submit(onLoginSuccess) },
+                    trailingIcon = {
+                        OskTriggerIconButton(onClick = { activeOskField = LoginOskField.M3U_URL })
+                    },
                     modifier = Modifier.testTag("m3u_url_input"),
                 )
             }
@@ -563,6 +586,53 @@ private fun LoginFormCard(
                 )
             }
         }
+    }
+
+    activeOskField?.let { field ->
+        val (titleRes, initialVal, isUrl, isPass) = when (field) {
+            LoginOskField.PROFILE -> Quad(R.string.label_profile_name, uiState.profileName, false, false)
+            LoginOskField.SERVER_URL -> Quad(R.string.label_server_url, uiState.serverUrl, true, false)
+            LoginOskField.USERNAME -> Quad(R.string.label_username, uiState.username, false, false)
+            LoginOskField.PASSWORD -> Quad(R.string.label_password, uiState.password, false, true)
+            LoginOskField.M3U_URL -> Quad(R.string.label_m3u_url, uiState.m3uUrl, true, false)
+        }
+        OnScreenKeyboardDialog(
+            title = stringResource(titleRes),
+            initialValue = initialVal,
+            isUrlMode = isUrl,
+            isPasswordMode = isPass,
+            defaultArabic = languageCode == "ar",
+            onConfirm = { newVal ->
+                when (field) {
+                    LoginOskField.PROFILE -> viewModel.updateProfileName(newVal)
+                    LoginOskField.SERVER_URL -> viewModel.updateServerUrl(newVal)
+                    LoginOskField.USERNAME -> viewModel.updateUsername(newVal)
+                    LoginOskField.PASSWORD -> viewModel.updatePassword(newVal)
+                    LoginOskField.M3U_URL -> viewModel.updateM3uUrl(newVal)
+                }
+            },
+            onDismiss = { activeOskField = null },
+        )
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun OskTriggerIconButton(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .onFocusChanged { focused = it.isFocused }
+            .remoteFocus(focused, CircleShape),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Keyboard,
+            contentDescription = stringResource(R.string.kb_open),
+            tint = SoftOrchid,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

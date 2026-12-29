@@ -230,8 +230,8 @@
     <string name="removed_from_favorites">تمت الإزالة من المفضلة</string>
     <string name="player_categories_drawer">التصنيفات</string>
     <string name="player_channel_not_found">القناة رقم #%1$d غير موجودة</string>
-    <string name="player_remote_hint">OK: القنوات · يسار: التصنيفات · ▲▼/CH: تبديل · 0-9: رقم</string>
-    <string name="remote_list_hint">OK: تشغيل · ضغط مطول OK: مفضلة</string>
+    <string name="player_remote_hint">OK: القنوات · يسار: التصنيفات · ▲▼/CH: تبديل · 0-9: رقم · LAST: السابقة · MENU: الإعدادات</string>
+    <string name="remote_list_hint">OK: تشغيل · ضغط مطول OK: قائمة سريعة · CH+/−: تبديل · MENU: الإعدادات · INFO: الشرح</string>
     <string name="settings_player_engine_val_tv">Media3 ExoPlayer · فك تشفير عتادي · ذاكرة منخفضة</string>
     <string name="btn_load_more">تحميل المزيد…</string>
     <string name="settings_image_cache">التخزين المؤقت للصور</string>
@@ -239,4 +239,136 @@
     <string name="settings_clear_cache">مسح الكاش</string>
     <string name="settings_cache_cleared">تم مسح التخزين المؤقت للصور</string>
     <string name="settings_cache_size_mb">%1$.1f م.ب</string>
+
+    <!-- Batch 1: Friendly Errors, Low-End Mode & Diagnostics -->
+    <string name="err_no_internet">لا يوجد اتصال بالإنترنت أو تعذر حل اسم السيرفر. تحقق من الواي فاي أو الكابل.</string>
+    <string name="err_ssl">فشل الاتصال الآمن (SSL). تحقق من التاريخ والوقت بالجهاز أو جرّب رابط http://.</string>
+    <string name="err_not_found">الرابط غير موجود على السيرفر (HTTP 404). تأكد من عنوان السيرفر أو القائمة.</string>
+    <string name="err_too_many_requests">عدد كبير من الطلبات (HTTP 429). انتظر لحظة ثم حاول مجددًا.</string>
+    <string name="err_server_error">خطأ مؤقت في السيرفر (HTTP %1$d). حاول مرة أخرى لاحقًا.</string>
+
+    <string name="settings_low_end_mode">وضع جهاز ضعيف</string>
+    <string name="settings_low_end_mode_desc">يقفل الحركات ويصغّر الصور وحد الكاش (%1$d م.ب) لأجهزة 1–2 جيجا رام</string>
+    <string name="settings_diagnostics">شاشة التشخيص</string>
+    <string name="settings_diagnostics_desc">فحص الرام، الديكودر، حجم الكاش وسرعة التحميل</string>
+
+    <string name="diag_title">التشخيص</string>
+    <string name="diag_refresh">تحديث القراءات</string>
+    <string name="diag_loading">جارٍ الفحص…</string>
+    <string name="diag_yes">نعم</string>
+    <string name="diag_no">لا</string>
+    <string name="diag_ram_title">الذاكرة (RAM)</string>
+    <string name="diag_app_heap">ذاكرة التطبيق</string>
+    <string name="diag_heap_fmt">%1$.1f / %2$.0f م.ب</string>
+    <string name="diag_device_ram">الرام المتاحة / الكلية</string>
+    <string name="diag_ram_fmt">%1$d / %2$d م.ب</string>
+    <string name="diag_low_mem_flag">تحذير انخفاض الذاكرة</string>
+    <string name="diag_network_title">الشبكة والسرعة</string>
+    <string name="diag_download_speed">سرعة التحميل</string>
+    <string name="diag_mbps_fmt">%1$.2f ميجابت/ث</string>
+    <string name="diag_latency">زمن الاستجابة</string>
+    <string name="diag_ms_fmt">%1$d مللي ث</string>
+    <string name="diag_retries">إعادات المحاولة التلقائية</string>
+    <string name="diag_run_speed_test">اختبار سرعة التحميل</string>
+    <string name="diag_testing_speed">جارٍ القياس…</string>
+    <string name="diag_decoders_title">مفككات الفيديو (Decoders)</string>
+    <string name="diag_decoder_hw">هاردوير (سريع)</string>
+    <string name="diag_decoder_sw">سوفتوير فقط</string>
+    <string name="diag_decoder_none">غير مدعوم</string>
+    <string name="diag_storage_title">التخزين والكاش</string>
+    <string name="diag_image_cache">كاش الصور</string>
+    <string name="diag_cache_with_limit">%1$.1f / %2$d م.ب</string>
+    <string name="diag_db_size">حجم قاعدة البيانات</string>
+    <string name="diag_device_title">الجهاز والبناء</string>
+    <string name="diag_android_version">إصدار أندرويد</string>
+    <string name="diag_device_type">نوع الجهاز</string>
+    <string name="diag_type_tv">Android TV</string>
+    <string name="diag_type_mobile">موبايل / تابلت</string>
+    <string name="diag_build_type">البناء</string>
+
+    <!-- Batch 2: Remote Controls, Quick Menu, OSK, Color Buttons & Guide -->
+    <string name="color_action_none">معطل</string>
+    <string name="color_action_favorites">المفضلة</string>
+    <string name="color_action_search">البحث</string>
+    <string name="color_action_last_channel">القناة السابقة</string>
+    <string name="color_action_live_tv">البث المباشر</string>
+    <string name="color_action_movies">الأفلام</string>
+    <string name="color_action_series">المسلسلات</string>
+    <string name="color_action_refresh">تحديث القائمة</string>
+    <string name="color_action_settings">الإعدادات</string>
+    <string name="color_action_remote_guide">شرح الريموت</string>
+
+    <string name="color_btn_red">أحمر</string>
+    <string name="color_btn_green">أخضر</string>
+    <string name="color_btn_yellow">أصفر</string>
+    <string name="color_btn_blue">أزرق</string>
+
+    <string name="quick_menu_play">تشغيل / فتح</string>
+    <string name="quick_menu_add_fav">إضافة إلى المفضلة</string>
+    <string name="quick_menu_remove_fav">إزالة من المفضلة</string>
+    <string name="quick_menu_last_channel">الرجوع للقناة السابقة</string>
+
+    <string name="remote_guide_title">شرح أزرار الريموت</string>
+    <string name="guide_ok">فتح العنصر أو إظهار قائمة القنوات أثناء المشاهدة</string>
+    <string name="guide_hold_ok">فتح القائمة السريعة (تشغيل، مفضلة، القناة السابقة)</string>
+    <string name="guide_ch_up_down">التبديل إلى القناة التالية أو السابقة</string>
+    <string name="guide_digits">الانتقال المباشر للقناة بكتابة رقمها</string>
+    <string name="guide_last_channel">الرجوع السريع للقناة التي كنت تشاهدها</string>
+    <string name="guide_seek_hold">تقديم أو ترجيع الفيديو مع تسريع تلقائي عند الضغط المطول</string>
+    <string name="guide_fast_scroll">تمرير سريع داخل القوائم الطويلة بالضغط المطول</string>
+    <string name="guide_media_keys">تشغيل، إيقاف، ترجيع، تقديم، التالي والسابق</string>
+    <string name="guide_menu">فتح الإعدادات (أو إعدادات المشغل أثناء المشاهدة)</string>
+    <string name="guide_back">رجوع متدرج وتأكيد قبل الخروج من الرئيسية</string>
+    <string name="guide_color_buttons_title">أزرار الألوان (قابلة للتخصيص من الإعدادات)</string>
+
+    <string name="kb_space">مسافة</string>
+    <string name="kb_backspace">حذف</string>
+    <string name="kb_clear">مسح</string>
+    <string name="kb_done">تم</string>
+    <string name="kb_open">لوحة المفاتيح</string>
+
+    <string name="player_recall_channel">القناة السابقة</string>
+
+    <string name="settings_remote_guide">شرح أزرار الريموت</string>
+    <string name="settings_remote_guide_desc">ملخص سريع للأسهم و CH+/− والأرقام وأزرار الميديا والألوان</string>
+    <string name="settings_color_buttons">تخصيص أزرار الألوان</string>
+    <string name="settings_color_buttons_desc">اضغط OK على أي زر لون لتغيير وظيفته</string>
+
+    <!-- Batch 3: Player Stability, Buffer, Decoder, Audio-Only & External Player -->
+    <string name="settings_buffer_preset">حجم التخزين المؤقت (Buffer)</string>
+    <string name="buffer_fast">سريع</string>
+    <string name="buffer_fast_desc">فتح فوري للقنوات · أقل استهلاك للرام (10 م.ب)</string>
+    <string name="buffer_balanced">متوازن</string>
+    <string name="buffer_balanced_desc">توازن ممتاز للواي فاي والموبايل (20 م.ب)</string>
+    <string name="buffer_stable">ثابت</string>
+    <string name="buffer_stable_desc">يقلل التقطيع على الإنترنت الضعيف (32 م.ب)</string>
+
+    <string name="settings_decoder_mode">مفكك الفيديو (Decoder)</string>
+    <string name="decoder_auto">تلقائي</string>
+    <string name="decoder_auto_desc">موصى به · تبديل تلقائي عند عدم دعم الكوديك</string>
+    <string name="decoder_hw">هاردوير</string>
+    <string name="decoder_hw_desc">أخف على المعالج والبطارية لأجهزة TV</string>
+    <string name="decoder_sw">سوفتوير</string>
+    <string name="decoder_sw_desc">يفيد إذا ظهرت شاشة سوداء أو خضراء</string>
+
+    <string name="settings_subtitle_size">حجم الترجمة</string>
+    <string name="settings_subtitle_size_desc">تغيير حجم خط الترجمة في المباشر والأفلام والمسلسلات</string>
+    <string name="player_subtitle_size">حجم الترجمة</string>
+
+    <string name="settings_auto_next_ep">تشغيل الحلقة التالية تلقائيًا</string>
+    <string name="settings_auto_next_ep_desc">إظهار عداد والانتقال للحلقة التالية بعد انتهاء الحالية</string>
+
+    <string name="settings_skip_intro_sec">مدة تخطي المقدمة</string>
+    <string name="settings_skip_intro_sec_desc">اضغط للتبديل بين عدد الثواني (%1$d ثانية)</string>
+    <string name="player_skip_intro">تخطي +%1$dث</string>
+
+    <string name="player_switching_format">جارٍ التبديل إلى صيغة %1$s…</string>
+    <string name="player_audio_only">صوت فقط</string>
+    <string name="player_show_video">إظهار الفيديو</string>
+    <string name="player_playing_state">يعمل</string>
+    <string name="player_paused_state">متوقف</string>
+
+    <string name="player_open_external">فتح في مشغل خارجي</string>
+    <string name="player_external_short">مشغل خارجي</string>
+    <string name="err_no_external_player">لا يوجد مشغل فيديو خارجي مثبت.</string>
 </resources>

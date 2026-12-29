@@ -1,6 +1,6 @@
 package com.example.ui.main
 
-import android.widget.Toast
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,19 +15,28 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.preferences.ColorButtonAction
 import com.example.data.local.LiveChannelEntity
 import com.example.data.local.MovieEntity
 import com.example.data.local.SeriesEntity
+import com.example.ui.components.ExitConfirmDialog
+import com.example.ui.components.QuickActionMenuDialog
+import com.example.ui.components.QuickMenuTarget
 import com.example.ui.components.RahaalAtmosphereBackground
+import com.example.ui.components.RemoteGuideDialog
+import com.example.ui.components.formatMessage
 import com.example.ui.theme.findActivity
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainShellScreen(
@@ -77,24 +86,48 @@ fun MainShellScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    val scope = rememberCoroutineScope()
 
-    // Back returns to Home first; double-press Back within 2 seconds exits the app
-    BackHandler {
-        if (selectedDest != MainDestination.HOME) {
-            viewModel.selectDestination(MainDestination.HOME)
-        } else {
-            val now = System.currentTimeMillis()
-            if (now - lastBackPressMs <= 2_000L) {
-                context.findActivity()?.finish()
-            } else {
-                lastBackPressMs = now
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.press_back_again_exit),
-                    Toast.LENGTH_SHORT,
-                ).show()
+    var quickMenuTarget by remember { mutableStateOf<QuickMenuTarget?>(null) }
+    var showRemoteGuide by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    var autoOpenLiveKeyboard by remember { mutableStateOf(false) }
+
+    fun executeColorAction(action: ColorButtonAction) {
+        when (action) {
+            ColorButtonAction.NONE -> Unit
+            ColorButtonAction.FAVORITES -> {
+                viewModel.selectCategory(CAT_FAVORITES)
+                viewModel.selectDestination(MainDestination.FAVORITES)
             }
+            ColorButtonAction.SEARCH -> {
+                viewModel.selectDestination(MainDestination.LIVE_TV)
+                viewModel.requestOpenSearchOnNextFrame = true
+                autoOpenLiveKeyboard = true
+            }
+            ColorButtonAction.LAST_CHANNEL -> {
+                scope.launch {
+                    viewModel.getRecallChannel()?.let { onPlayChannel(it, emptyList()) }
+                }
+            }
+            ColorButtonAction.LIVE_TV -> viewModel.selectDestination(MainDestination.LIVE_TV)
+            ColorButtonAction.MOVIES -> viewModel.selectDestination(MainDestination.MOVIES)
+            ColorButtonAction.SERIES -> viewModel.selectDestination(MainDestination.SERIES)
+            ColorButtonAction.REFRESH -> viewModel.refreshPlaylist()
+            ColorButtonAction.SETTINGS -> viewModel.selectDestination(MainDestination.SETTINGS)
+            ColorButtonAction.REMOTE_GUIDE -> showRemoteGuide = true
+        }
+    }
+
+    // Hierarchical Back: close overlays first, step up destinations, confirm exit on Home
+    BackHandler {
+        when {
+            quickMenuTarget != null -> quickMenuTarget = null
+            showRemoteGuide -> showRemoteGuide = false
+            showExitConfirm -> showExitConfirm = false
+            selectedDest == MainDestination.DIAGNOSTICS -> viewModel.selectDestination(MainDestination.SETTINGS)
+            selectedDest == MainDestination.HOME -> showExitConfirm = true
+            else -> viewModel.selectDestination(MainDestination.HOME)
         }
     }
 
@@ -107,9 +140,7 @@ fun MainShellScreen(
                     )
                 }
                 is MainEvent.RefreshFailed -> {
-                    snackbarHostState.showSnackbar(
-                        context.getString(R.string.err_network_unreachable)
-                    )
+                    snackbarHostState.showSnackbar(event.error.formatMessage(context))
                 }
             }
         }
@@ -125,7 +156,72 @@ fun MainShellScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .onPreviewKeyEvent { keyEvent ->
+                        val native = keyEvent.nativeKeyEvent
+                        if (native.action != AndroidKeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                        val anyDialogOpen = quickMenuTarget != null || showRemoteGuide || showExitConfirm
+                        if (anyDialogOpen) return@onPreviewKeyEvent false
+                        when (native.keyCode) {
+                            AndroidKeyEvent.KEYCODE_MENU,
+                            AndroidKeyEvent.KEYCODE_SETTINGS -> {
+                                viewModel.selectDestination(MainDestination.SETTINGS)
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_INFO,
+                            AndroidKeyEvent.KEYCODE_GUIDE -> {
+                                showRemoteGuide = true
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_LAST_CHANNEL -> {
+                                scope.launch {
+                                    viewModel.getRecallChannel()?.let { onPlayChannel(it, emptyList()) }
+                                }
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_CHANNEL_UP -> {
+                                scope.launch {
+                                    val ch = viewModel.getNextOrPrevChannel(next = true)
+                                    if (ch != null) {
+                                        viewModel.rememberFocusedChannel(ch.streamId)
+                                        onPlayChannel(ch, emptyList())
+                                    } else {
+                                        viewModel.selectDestination(MainDestination.LIVE_TV)
+                                    }
+                                }
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                                scope.launch {
+                                    val ch = viewModel.getNextOrPrevChannel(next = false)
+                                    if (ch != null) {
+                                        viewModel.rememberFocusedChannel(ch.streamId)
+                                        onPlayChannel(ch, emptyList())
+                                    } else {
+                                        viewModel.selectDestination(MainDestination.LIVE_TV)
+                                    }
+                                }
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_PROG_RED -> {
+                                executeColorAction(prefs.colorRedAction)
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_PROG_GREEN -> {
+                                executeColorAction(prefs.colorGreenAction)
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_PROG_YELLOW -> {
+                                executeColorAction(prefs.colorYellowAction)
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_PROG_BLUE -> {
+                                executeColorAction(prefs.colorBlueAction)
+                                true
+                            }
+                            else -> false
+                        }
+                    },
             ) {
                 // Zero-animation instant screen switch for weak TV CPUs
                 when (selectedDest) {
@@ -158,6 +254,9 @@ fun MainShellScreen(
                         onToggleMovieFavorite = viewModel::toggleMovieFavorite,
                         onOpenSeries = onOpenSeries,
                         onToggleSeriesFavorite = viewModel::toggleSeriesFavorite,
+                        lastFocusedHomeDest = viewModel.lastFocusedHomeDest,
+                        onSaveLastFocusedDest = { viewModel.lastFocusedHomeDest = it },
+                        onOpenRemoteGuide = { showRemoteGuide = true },
                     )
                     MainDestination.LIVE_TV, MainDestination.FAVORITES -> LiveTvScreen(
                         categories = liveCatPage.items,
@@ -189,6 +288,31 @@ fun MainShellScreen(
                             onPlayChannel(ch, emptyList())
                         },
                         onToggleFavorite = viewModel::toggleFavorite,
+                        onLongPressChannel = { ch ->
+                            val prevId = viewModel.prefsState.value.previousLiveChannelId
+                            quickMenuTarget = QuickMenuTarget(
+                                title = ch.name,
+                                subtitle = if (ch.num > 0) "#${ch.num}" else "",
+                                isFavorite = ch.isFavorite,
+                                canRecallPrevious = prevId.isNotBlank() && prevId != ch.streamId,
+                                onPlayOrOpen = {
+                                    viewModel.rememberFocusedChannel(ch.streamId)
+                                    onPlayChannel(ch, emptyList())
+                                },
+                                onToggleFavorite = { viewModel.toggleFavorite(ch) },
+                                onRecallPrevious = {
+                                    scope.launch {
+                                        viewModel.getRecallChannel()?.let { onPlayChannel(it, emptyList()) }
+                                    }
+                                },
+                            )
+                        },
+                        languageCode = prefs.languageCode,
+                        autoOpenKeyboard = autoOpenLiveKeyboard || viewModel.requestOpenSearchOnNextFrame,
+                        onKeyboardAutoOpened = {
+                            autoOpenLiveKeyboard = false
+                            viewModel.requestOpenSearchOnNextFrame = false
+                        },
                     )
                     MainDestination.MOVIES -> MoviesScreen(
                         categories = movieCatPage.items,
@@ -212,6 +336,16 @@ fun MainShellScreen(
                         onRefresh = viewModel::refreshMovies,
                         onOpenMovie = onOpenMovie,
                         onToggleFavorite = viewModel::toggleMovieFavorite,
+                        onLongPressMovie = { movie ->
+                            quickMenuTarget = QuickMenuTarget(
+                                title = movie.name,
+                                subtitle = movie.containerExtension.uppercase(),
+                                isFavorite = movie.isFavorite,
+                                onPlayOrOpen = { onOpenMovie(movie) },
+                                onToggleFavorite = { viewModel.toggleMovieFavorite(movie) },
+                            )
+                        },
+                        languageCode = prefs.languageCode,
                     )
                     MainDestination.SERIES -> SeriesScreen(
                         categories = seriesCatPage.items,
@@ -235,21 +369,83 @@ fun MainShellScreen(
                         onRefresh = viewModel::refreshSeries,
                         onOpenSeries = onOpenSeries,
                         onToggleFavorite = viewModel::toggleSeriesFavorite,
+                        onLongPressSeries = { series ->
+                            quickMenuTarget = QuickMenuTarget(
+                                title = series.name,
+                                subtitle = series.releaseDate.take(4),
+                                isFavorite = series.isFavorite,
+                                onPlayOrOpen = { onOpenSeries(series) },
+                                onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
+                            )
+                        },
+                        languageCode = prefs.languageCode,
                     )
                     MainDestination.SETTINGS -> SettingsScreen(
                         account = account,
                         languageCode = prefs.languageCode,
                         streamFormat = prefs.streamFormat,
                         showLogos = prefs.showLogos,
+                        lowEndMode = prefs.lowEndMode,
+                        colorRedAction = prefs.colorRedAction,
+                        colorGreenAction = prefs.colorGreenAction,
+                        colorYellowAction = prefs.colorYellowAction,
+                        colorBlueAction = prefs.colorBlueAction,
                         isRefreshing = refreshState.isRefreshing,
                         onBack = { viewModel.selectDestination(MainDestination.HOME) },
                         onLanguageChange = viewModel::setLanguage,
                         onStreamFormatChange = viewModel::setStreamFormat,
                         onShowLogosChange = viewModel::setShowLogos,
+                        onLowEndModeChange = viewModel::setLowEndMode,
+                        onColorButtonActionChange = viewModel::setColorButtonAction,
+                        onOpenRemoteGuide = { showRemoteGuide = true },
+                        onOpenDiagnostics = { viewModel.selectDestination(MainDestination.DIAGNOSTICS) },
                         onAutoLoginChange = viewModel::setAutoLogin,
                         onRefreshPlaylist = viewModel::refreshPlaylist,
                         onManageAccounts = onManageAccounts,
                         onSignOut = { viewModel.signOut(onSignedOut) },
+                        bufferPreset = prefs.bufferPreset,
+                        decoderMode = prefs.decoderMode,
+                        subtitleSize = prefs.subtitleSize,
+                        autoNextEpisode = prefs.autoNextEpisode,
+                        skipIntroSeconds = prefs.skipIntroSeconds,
+                        onBufferPresetChange = viewModel::setBufferPreset,
+                        onDecoderModeChange = viewModel::setDecoderMode,
+                        onSubtitleSizeChange = viewModel::setSubtitleSize,
+                        onAutoNextEpisodeChange = viewModel::setAutoNextEpisode,
+                        onSkipIntroSecondsChange = viewModel::setSkipIntroSeconds,
+                    )
+                    MainDestination.DIAGNOSTICS -> DiagnosticsScreen(
+                        repository = viewModel.repository,
+                        lowEndMode = prefs.lowEndMode,
+                        isTv = isTv,
+                        onBack = { viewModel.selectDestination(MainDestination.SETTINGS) },
+                    )
+                }
+
+                quickMenuTarget?.let { target ->
+                    QuickActionMenuDialog(
+                        target = target,
+                        onDismiss = { quickMenuTarget = null },
+                    )
+                }
+
+                if (showRemoteGuide) {
+                    RemoteGuideDialog(
+                        redAction = prefs.colorRedAction,
+                        greenAction = prefs.colorGreenAction,
+                        yellowAction = prefs.colorYellowAction,
+                        blueAction = prefs.colorBlueAction,
+                        onDismiss = { showRemoteGuide = false },
+                    )
+                }
+
+                if (showExitConfirm) {
+                    ExitConfirmDialog(
+                        onConfirmExit = {
+                            showExitConfirm = false
+                            context.findActivity()?.finish()
+                        },
+                        onDismiss = { showExitConfirm = false },
                     )
                 }
             }

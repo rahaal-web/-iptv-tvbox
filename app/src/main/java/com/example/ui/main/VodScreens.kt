@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -54,9 +55,11 @@ import com.example.data.local.MovieCategoryEntity
 import com.example.data.local.MovieEntity
 import com.example.data.local.SeriesCategoryEntity
 import com.example.data.local.SeriesEntity
+import com.example.ui.components.OnScreenKeyboardDialog
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.LocalLowEndMode
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.PurpleGlow
 import com.example.ui.theme.SoftOrchid
@@ -88,6 +91,8 @@ fun MoviesScreen(
     onRefresh: () -> Unit,
     onOpenMovie: (MovieEntity) -> Unit,
     onToggleFavorite: (MovieEntity) -> Unit,
+    onLongPressMovie: (MovieEntity) -> Unit = onToggleFavorite,
+    languageCode: String = "en",
 ) {
     val allLabel = stringResource(R.string.category_all_movies)
     val favLabel = stringResource(R.string.category_favorites)
@@ -149,6 +154,8 @@ fun MoviesScreen(
         onRefresh = onRefresh,
         onOpenItem = { tile -> movieMap[tile.id]?.let(onOpenMovie) },
         onToggleFavorite = { tile -> movieMap[tile.id]?.let(onToggleFavorite) },
+        onLongPress = { tile -> movieMap[tile.id]?.let(onLongPressMovie) },
+        languageCode = languageCode,
     )
 }
 
@@ -175,6 +182,8 @@ fun SeriesScreen(
     onRefresh: () -> Unit,
     onOpenSeries: (SeriesEntity) -> Unit,
     onToggleFavorite: (SeriesEntity) -> Unit,
+    onLongPressSeries: (SeriesEntity) -> Unit = onToggleFavorite,
+    languageCode: String = "en",
 ) {
     val allLabel = stringResource(R.string.category_all_series)
     val favLabel = stringResource(R.string.category_favorites)
@@ -232,6 +241,8 @@ fun SeriesScreen(
         onRefresh = onRefresh,
         onOpenItem = { tile -> seriesMap[tile.id]?.let(onOpenSeries) },
         onToggleFavorite = { tile -> seriesMap[tile.id]?.let(onToggleFavorite) },
+        onLongPress = { tile -> seriesMap[tile.id]?.let(onLongPressSeries) },
+        languageCode = languageCode,
     )
 }
 
@@ -264,19 +275,29 @@ private fun VodBrowserLayout(
     onRefresh: () -> Unit,
     onOpenItem: (TvVodTileItem) -> Unit,
     onToggleFavorite: (TvVodTileItem) -> Unit,
+    onLongPress: (TvVodTileItem) -> Unit = onToggleFavorite,
+    languageCode: String = "en",
 ) {
+    var showSearchKeyboard by remember { mutableStateOf(false) }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isSplitLayout = maxWidth >= 560.dp || isTv
         var isSidebarExpanded by remember { mutableStateOf(true) }
         var sidebarRv by remember { mutableStateOf<RecyclerView?>(null) }
         var gridRv by remember { mutableStateOf<RecyclerView?>(null) }
+        val lowEndMode = LocalLowEndMode.current
         val expandedSidebarWidth = if (isTv) 232.dp else if (maxWidth >= 720.dp) 204.dp else 164.dp
         val collapsedRailWidth = if (isTv) 62.dp else 54.dp
-        val animatedSidebarWidth by animateDpAsState(
-            targetValue = if (isSidebarExpanded) expandedSidebarWidth else collapsedRailWidth,
-            animationSpec = tween(durationMillis = 80, easing = FastOutLinearInEasing),
-            label = "vod_sidebar_width",
-        )
+        val targetSidebarWidth = if (isSidebarExpanded) expandedSidebarWidth else collapsedRailWidth
+        val animatedSidebarWidth = if (lowEndMode) {
+            targetSidebarWidth
+        } else {
+            animateDpAsState(
+                targetValue = targetSidebarWidth,
+                animationSpec = tween(durationMillis = 80, easing = FastOutLinearInEasing),
+                label = "vod_sidebar_width",
+            ).value
+        }
         val baseColumns = when {
             maxWidth >= 900.dp -> 4
             maxWidth >= 600.dp -> 3
@@ -335,9 +356,21 @@ private fun VodBrowserLayout(
                         },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PurpleGlow) },
                         trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(Icons.Rounded.Close, stringResource(R.string.clear_search), tint = TextSecondary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                var kbFocused by remember { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { showSearchKeyboard = true },
+                                    modifier = Modifier
+                                        .onFocusChanged { kbFocused = it.isFocused }
+                                        .remoteFocus(kbFocused, RoundedCornerShape(10.dp))
+                                        .testTag("vod_search_kb_button"),
+                                ) {
+                                    Icon(Icons.Rounded.Keyboard, stringResource(R.string.kb_open), tint = PurpleGlow)
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchChange("") }) {
+                                        Icon(Icons.Rounded.Close, stringResource(R.string.clear_search), tint = TextSecondary)
+                                    }
                                 }
                             }
                         },
@@ -395,9 +428,21 @@ private fun VodBrowserLayout(
                     placeholder = { Text(searchHint, color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PurpleGlow) },
                     trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.clear_search), tint = TextSecondary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            var kbFocused by remember { mutableStateOf(false) }
+                            IconButton(
+                                onClick = { showSearchKeyboard = true },
+                                modifier = Modifier
+                                    .onFocusChanged { kbFocused = it.isFocused }
+                                    .remoteFocus(kbFocused, RoundedCornerShape(10.dp))
+                                    .testTag("vod_search_kb_button"),
+                            ) {
+                                Icon(Icons.Rounded.Keyboard, stringResource(R.string.kb_open), tint = PurpleGlow)
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(Icons.Rounded.Close, stringResource(R.string.clear_search), tint = TextSecondary)
+                                }
                             }
                         }
                     },
@@ -469,6 +514,8 @@ private fun VodBrowserLayout(
                                 onFocused = onItemFocused,
                                 onClick = onOpenItem,
                                 onToggleFavorite = onToggleFavorite,
+                                onLongPress = onLongPress,
+                                lowEndMode = lowEndMode,
                                 onFocusInsideChanged = { gridHasFocus ->
                                     if (gridHasFocus && isSplitLayout) {
                                         isSidebarExpanded = false
@@ -512,6 +559,7 @@ private fun VodBrowserLayout(
                             isHorizontal = false,
                             hasMore = hasMoreCategories,
                             collapsed = !isSidebarExpanded,
+                            lowEndMode = lowEndMode,
                             onLoadMore = onLoadMoreCategories,
                             onSelect = { catId ->
                                 if (catId == selectedCategoryId && searchQuery.isEmpty()) {
@@ -539,6 +587,7 @@ private fun VodBrowserLayout(
                     isTv = false,
                     isHorizontal = true,
                     hasMore = hasMoreCategories,
+                    lowEndMode = lowEndMode,
                     onLoadMore = onLoadMoreCategories,
                     onSelect = onSelectCategory,
                     modifier = Modifier
@@ -556,6 +605,16 @@ private fun VodBrowserLayout(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+        }
+
+        if (showSearchKeyboard) {
+            OnScreenKeyboardDialog(
+                title = searchHint,
+                initialValue = searchQuery,
+                defaultArabic = languageCode == "ar",
+                onConfirm = onSearchChange,
+                onDismiss = { showSearchKeyboard = false },
+            )
         }
     }
 }

@@ -561,6 +561,39 @@ class IptvNetworkClient {
         }
     }
 
+    suspend fun streamM3uFromReader(
+        reader: java.io.Reader,
+        batchSize: Int = 250,
+        onLiveCategories: suspend (List<ParsedCategory>) -> Unit,
+        onLiveChannels: suspend (List<ParsedChannel>) -> Unit,
+        onMovieCategories: suspend (List<ParsedCategory>) -> Unit,
+        onMovies: suspend (List<ParsedMovie>) -> Unit,
+        onSeriesCategories: suspend (List<ParsedCategory>) -> Unit,
+        onSeries: suspend (List<ParsedSeries>) -> Unit,
+    ): IptvResult<M3uParser.StreamStats> = withContext(Dispatchers.IO) {
+        try {
+            val stats = reader.use {
+                M3uParser.parseStreaming(
+                    reader = it,
+                    batchSize = batchSize,
+                    onLiveCategories = onLiveCategories,
+                    onLiveChannels = onLiveChannels,
+                    onMovieCategories = onMovieCategories,
+                    onMovies = onMovies,
+                    onSeriesCategories = onSeriesCategories,
+                    onSeries = onSeries,
+                )
+            }
+            if (stats.totalCount == 0) {
+                IptvResult.Failure(IptvError.M3uEmpty)
+            } else {
+                IptvResult.Success(stats)
+            }
+        } catch (e: Exception) {
+            IptvResult.Failure(mapException(e))
+        }
+    }
+
     suspend fun fetchMovieDetail(
         serverUrl: String,
         username: String,

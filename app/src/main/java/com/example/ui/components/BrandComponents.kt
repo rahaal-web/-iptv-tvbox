@@ -71,7 +71,7 @@ fun RahaalAtmosphereBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidBackground),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         content()
     }
@@ -84,6 +84,9 @@ fun RahaalBrandLogo(
     showWordmark: Boolean = true,
     compactHorizontal: Boolean = false,
 ) {
+    val accentPrimary = MaterialTheme.colorScheme.primary
+    val accentSecondary = MaterialTheme.colorScheme.onPrimaryContainer
+    val bgColor = MaterialTheme.colorScheme.background
     val logoIcon = @Composable {
         Canvas(modifier = Modifier.size(iconSize)) {
             val w = size.width
@@ -105,14 +108,14 @@ fun RahaalBrandLogo(
             )
 
             drawRoundRect(
-                color = ElectricPurple,
+                color = accentPrimary,
                 topLeft = Offset(w * 0.06f, h * 0.26f),
                 size = Size(w * 0.88f, h * 0.66f),
                 cornerRadius = CornerRadius(w * 0.17f, w * 0.17f),
             )
 
             drawRoundRect(
-                color = LogoScreenDark,
+                color = bgColor,
                 topLeft = Offset(w * 0.15f, h * 0.36f),
                 size = Size(w * 0.58f, h * 0.46f),
                 cornerRadius = CornerRadius(w * 0.09f, w * 0.09f),
@@ -132,7 +135,7 @@ fun RahaalBrandLogo(
                 center = Offset(w * 0.83f, h * 0.49f),
             )
             drawCircle(
-                color = LogoAccentDot,
+                color = accentSecondary,
                 radius = w * 0.042f,
                 center = Offset(w * 0.83f, h * 0.66f),
             )
@@ -145,7 +148,7 @@ fun RahaalBrandLogo(
                 append(stringResource(R.string.brand_rahaal))
                 append(" ")
             }
-            withStyle(SpanStyle(color = NeonMagenta, fontWeight = FontWeight.ExtraBold)) {
+            withStyle(SpanStyle(color = accentPrimary, fontWeight = FontWeight.ExtraBold)) {
                 append(stringResource(R.string.brand_tv))
             }
         }

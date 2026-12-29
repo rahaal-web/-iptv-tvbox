@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
@@ -100,6 +102,9 @@ fun MoviesScreen(
     onToggleFavorite: (MovieEntity) -> Unit,
     onLongPressMovie: (MovieEntity) -> Unit = onToggleFavorite,
     languageCode: String = "en",
+    viewMode: com.example.core.preferences.CatalogViewMode = com.example.core.preferences.CatalogViewMode.GRID,
+    onToggleViewMode: () -> Unit = {},
+    kidsMode: Boolean = false,
 ) {
     val allLabel = stringResource(R.string.category_all_movies)
     val favLabel = stringResource(R.string.category_favorites)
@@ -163,6 +168,9 @@ fun MoviesScreen(
         onToggleFavorite = { tile -> movieMap[tile.id]?.let(onToggleFavorite) },
         onLongPress = { tile -> movieMap[tile.id]?.let(onLongPressMovie) },
         languageCode = languageCode,
+        viewMode = viewMode,
+        onToggleViewMode = onToggleViewMode,
+        kidsMode = kidsMode,
     )
 }
 
@@ -191,6 +199,9 @@ fun SeriesScreen(
     onToggleFavorite: (SeriesEntity) -> Unit,
     onLongPressSeries: (SeriesEntity) -> Unit = onToggleFavorite,
     languageCode: String = "en",
+    viewMode: com.example.core.preferences.CatalogViewMode = com.example.core.preferences.CatalogViewMode.GRID,
+    onToggleViewMode: () -> Unit = {},
+    kidsMode: Boolean = false,
 ) {
     val allLabel = stringResource(R.string.category_all_series)
     val favLabel = stringResource(R.string.category_favorites)
@@ -250,6 +261,9 @@ fun SeriesScreen(
         onToggleFavorite = { tile -> seriesMap[tile.id]?.let(onToggleFavorite) },
         onLongPress = { tile -> seriesMap[tile.id]?.let(onLongPressSeries) },
         languageCode = languageCode,
+        viewMode = viewMode,
+        onToggleViewMode = onToggleViewMode,
+        kidsMode = kidsMode,
     )
 }
 
@@ -284,6 +298,9 @@ private fun VodBrowserLayout(
     onToggleFavorite: (TvVodTileItem) -> Unit,
     onLongPress: (TvVodTileItem) -> Unit = onToggleFavorite,
     languageCode: String = "en",
+    viewMode: com.example.core.preferences.CatalogViewMode = com.example.core.preferences.CatalogViewMode.GRID,
+    onToggleViewMode: () -> Unit = {},
+    kidsMode: Boolean = false,
 ) {
     val context = LocalContext.current
     var showSearchKeyboard by remember { mutableStateOf(false) }
@@ -326,10 +343,15 @@ private fun VodBrowserLayout(
             maxWidth >= 600.dp -> 3
             else -> 2
         }
-        val gridColumns = if (isSplitLayout && !isSidebarExpanded) {
+        val gridColumns = if (viewMode == com.example.core.preferences.CatalogViewMode.LIST) {
+            1
+        } else if (isSplitLayout && !isSidebarExpanded) {
             baseColumns + 1
         } else {
             baseColumns
+        }
+        val visibleTiles = remember(tiles, kidsMode) {
+            if (kidsMode) tiles.filterNot { com.example.core.util.KidsContentFilter.isAdultText(it.title) } else tiles
         }
         val inlineSearch = maxWidth >= 520.dp
 
@@ -431,6 +453,24 @@ private fun VodBrowserLayout(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                         maxLines = 1,
+                    )
+                }
+                var viewFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = onToggleViewMode,
+                    modifier = Modifier
+                        .onFocusChanged { viewFocused = it.isFocused }
+                        .remoteFocus(focused = viewFocused, shape = RoundedCornerShape(12.dp))
+                        .testTag("vod_view_mode_button"),
+                ) {
+                    Icon(
+                        imageVector = if (viewMode == com.example.core.preferences.CatalogViewMode.GRID) {
+                            Icons.AutoMirrored.Rounded.ViewList
+                        } else {
+                            Icons.Rounded.GridView
+                        },
+                        contentDescription = stringResource(R.string.settings_view_mode),
+                        tint = TextPrimary,
                     )
                 }
                 var refreshFocused by remember { mutableStateOf(false) }
@@ -546,7 +586,7 @@ private fun VodBrowserLayout(
                         }
                         else -> {
                             TvVodGridRecyclerView(
-                                items = tiles,
+                                items = visibleTiles,
                                 spanCount = gridColumns,
                                 isTv = isTv,
                                 showLogos = showLogos,

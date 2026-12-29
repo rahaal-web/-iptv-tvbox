@@ -36,6 +36,14 @@ import com.example.ui.components.QuickActionMenuDialog
 import com.example.ui.components.QuickMenuTarget
 import com.example.ui.components.RahaalAtmosphereBackground
 import com.example.ui.components.RemoteGuideDialog
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.example.ui.components.OnScreenClockCornerBadge
+import com.example.ui.components.ParentalPinDialog
+import com.example.ui.components.PinDialogMode
+import com.example.ui.components.ProfileManagerDialog
+import com.example.ui.components.QuickAccountSwitcherDialog
+import com.example.ui.components.daysUntilExpiry
 import com.example.ui.components.formatMessage
 import com.example.ui.theme.findActivity
 import kotlinx.coroutines.launch
@@ -54,6 +62,7 @@ fun MainShellScreen(
     val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
     val selectedDest by viewModel.selectedDestination.collectAsStateWithLifecycle()
     val account by viewModel.activeAccount.collectAsStateWithLifecycle()
+    val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
 
     // Live TV paged state
     val liveCatPage by viewModel.liveCategoriesPage.collectAsStateWithLifecycle()
@@ -105,27 +114,60 @@ fun MainShellScreen(
     var showRemoteGuide by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var autoOpenLiveKeyboard by remember { mutableStateOf(false) }
+    var showProfilesDialog by remember { mutableStateOf(false) }
+    var showAccountSwitcher by remember { mutableStateOf(false) }
+    var pendingLockedDest by remember { mutableStateOf<MainDestination?>(null) }
+    var expiryWarnedAccountId by remember { mutableStateOf<Long?>(null) }
+
+    val lockedDestinations = remember(prefs.parentalPinHash, prefs.lockSettings, prefs.lockedSections) {
+        MainDestination.entries.filter { viewModel.isSectionLocked(it) }.toSet()
+    }
+
+    fun tryNavigate(dest: MainDestination) {
+        if (viewModel.isSectionLocked(dest)) {
+            pendingLockedDest = dest
+        } else {
+            viewModel.selectDestination(dest)
+        }
+    }
+
+    LaunchedEffect(account?.id, account?.expDateEpochSeconds) {
+        val acc = account ?: return@LaunchedEffect
+        if (expiryWarnedAccountId == acc.id) return@LaunchedEffect
+        val daysLeft = daysUntilExpiry(acc.expDateEpochSeconds) ?: return@LaunchedEffect
+        if (daysLeft <= 7) {
+            expiryWarnedAccountId = acc.id
+            val msg = if (daysLeft <= 0 || acc.isExpired) {
+                context.getString(R.string.expiry_banner_expired)
+            } else {
+                context.getString(R.string.expiry_banner_soon, daysLeft)
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     fun executeColorAction(action: ColorButtonAction) {
         when (action) {
             ColorButtonAction.NONE -> Unit
             ColorButtonAction.FAVORITES -> {
-                viewModel.selectCategory(CAT_FAVORITES)
-                viewModel.selectDestination(MainDestination.FAVORITES)
+                if (viewModel.isSectionLocked(MainDestination.FAVORITES)) {
+                    pendingLockedDest = MainDestination.FAVORITES
+                } else {
+                    viewModel.selectCategory(CAT_FAVORITES)
+                    viewModel.selectDestination(MainDestination.FAVORITES)
+                }
             }
-            ColorButtonAction.SEARCH -> {
-                viewModel.selectDestination(MainDestination.SEARCH)
-            }
+            ColorButtonAction.SEARCH -> tryNavigate(MainDestination.SEARCH)
             ColorButtonAction.LAST_CHANNEL -> {
                 scope.launch {
                     viewModel.getRecallChannel()?.let { onPlayChannel(it, emptyList()) }
                 }
             }
-            ColorButtonAction.LIVE_TV -> viewModel.selectDestination(MainDestination.LIVE_TV)
-            ColorButtonAction.MOVIES -> viewModel.selectDestination(MainDestination.MOVIES)
-            ColorButtonAction.SERIES -> viewModel.selectDestination(MainDestination.SERIES)
+            ColorButtonAction.LIVE_TV -> tryNavigate(MainDestination.LIVE_TV)
+            ColorButtonAction.MOVIES -> tryNavigate(MainDestination.MOVIES)
+            ColorButtonAction.SERIES -> tryNavigate(MainDestination.SERIES)
             ColorButtonAction.REFRESH -> viewModel.refreshPlaylist()
-            ColorButtonAction.SETTINGS -> viewModel.selectDestination(MainDestination.SETTINGS)
+            ColorButtonAction.SETTINGS -> tryNavigate(MainDestination.SETTINGS)
             ColorButtonAction.REMOTE_GUIDE -> showRemoteGuide = true
         }
     }
@@ -138,6 +180,9 @@ fun MainShellScreen(
             favGroupDialogChannel != null -> favGroupDialogChannel = null
             showManageFavGroupsDialog -> showManageFavGroupsDialog = false
             showRemoteGuide -> showRemoteGuide = false
+            showProfilesDialog -> showProfilesDialog = false
+            showAccountSwitcher -> showAccountSwitcher = false
+            pendingLockedDest != null -> pendingLockedDest = null
             showExitConfirm -> showExitConfirm = false
             selectedDest == MainDestination.DIAGNOSTICS -> viewModel.selectDestination(MainDestination.SETTINGS)
             selectedDest == MainDestination.HOME -> showExitConfirm = true
@@ -179,12 +224,15 @@ fun MainShellScreen(
                             favGroupDialogChannel != null ||
                             showManageFavGroupsDialog ||
                             showRemoteGuide ||
+                            showProfilesDialog ||
+                            showAccountSwitcher ||
+                            pendingLockedDest != null ||
                             showExitConfirm
                         if (anyDialogOpen) return@onPreviewKeyEvent false
                         when (native.keyCode) {
                             AndroidKeyEvent.KEYCODE_MENU,
                             AndroidKeyEvent.KEYCODE_SETTINGS -> {
-                                viewModel.selectDestination(MainDestination.SETTINGS)
+                                tryNavigate(MainDestination.SETTINGS)
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_INFO,
@@ -262,8 +310,8 @@ fun MainShellScreen(
                         onSaveScrollPosition = { viewModel.homeScrollPos = it },
                         onLanguageChange = viewModel::setLanguage,
                         onRefresh = viewModel::refreshPlaylist,
-                        onOpenSettings = { viewModel.selectDestination(MainDestination.SETTINGS) },
-                        onNavigate = viewModel::selectDestination,
+                        onOpenSettings = { tryNavigate(MainDestination.SETTINGS) },
+                        onNavigate = ::tryNavigate,
                         onPlayChannel = { ch ->
                             viewModel.rememberFocusedChannel(ch.streamId)
                             onPlayChannel(ch, emptyList())
@@ -276,6 +324,12 @@ fun MainShellScreen(
                         lastFocusedHomeDest = viewModel.lastFocusedHomeDest,
                         onSaveLastFocusedDest = { viewModel.lastFocusedHomeDest = it },
                         onOpenRemoteGuide = { showRemoteGuide = true },
+                        simpleHomeMode = prefs.simpleHomeMode,
+                        kidsMode = prefs.kidsMode,
+                        activeProfile = prefs.activeProfile,
+                        lockedDestinations = lockedDestinations,
+                        onOpenProfiles = { showProfilesDialog = true },
+                        onOpenAccountSwitcher = { showAccountSwitcher = true },
                     )
                     MainDestination.LIVE_TV, MainDestination.FAVORITES -> LiveTvScreen(
                         categories = liveCatPage.items,
@@ -347,6 +401,9 @@ fun MainShellScreen(
                         activeFavGroup = activeFavGroup,
                         onSelectFavGroup = viewModel::selectFavoriteGroup,
                         onOpenManageFavGroups = { showManageFavGroupsDialog = true },
+                        viewMode = prefs.catalogViewMode,
+                        onToggleViewMode = viewModel::toggleCatalogViewMode,
+                        kidsMode = prefs.kidsMode,
                     )
                     MainDestination.SEARCH -> UnifiedSearchScreen(
                         query = unifiedSearchQuery,
@@ -369,6 +426,7 @@ fun MainShellScreen(
                         onOpenMovie = onOpenMovie,
                         onOpenSeries = onOpenSeries,
                         onBack = { viewModel.selectDestination(MainDestination.HOME) },
+                        kidsMode = prefs.kidsMode,
                     )
                     MainDestination.MOVIES -> MoviesScreen(
                         categories = movieCatPage.items,
@@ -402,6 +460,9 @@ fun MainShellScreen(
                             )
                         },
                         languageCode = prefs.languageCode,
+                        viewMode = prefs.catalogViewMode,
+                        onToggleViewMode = viewModel::toggleCatalogViewMode,
+                        kidsMode = prefs.kidsMode,
                     )
                     MainDestination.SERIES -> SeriesScreen(
                         categories = seriesCatPage.items,
@@ -435,6 +496,9 @@ fun MainShellScreen(
                             )
                         },
                         languageCode = prefs.languageCode,
+                        viewMode = prefs.catalogViewMode,
+                        onToggleViewMode = viewModel::toggleCatalogViewMode,
+                        kidsMode = prefs.kidsMode,
                     )
                     MainDestination.SETTINGS -> SettingsScreen(
                         account = account,
@@ -469,6 +533,23 @@ fun MainShellScreen(
                         onSubtitleSizeChange = viewModel::setSubtitleSize,
                         onAutoNextEpisodeChange = viewModel::setAutoNextEpisode,
                         onSkipIntroSecondsChange = viewModel::setSkipIntroSeconds,
+                        prefsState = prefs,
+                        okHttpClient = viewModel.repository.okHttpClient,
+                        onThemeModeChange = viewModel::setThemeMode,
+                        onAccentColorChange = viewModel::setAccentColor,
+                        onFontScaleChange = viewModel::setFontScalePreset,
+                        onCatalogViewModeChange = viewModel::setCatalogViewMode,
+                        onSimpleHomeModeChange = viewModel::setSimpleHomeMode,
+                        onShowClockOverlayChange = viewModel::setShowClockOverlay,
+                        onOpenLastChannelChange = viewModel::setOpenLastChannelOnLaunch,
+                        onKidsModeChange = viewModel::setKidsMode,
+                        onLockSettingsChange = viewModel::setLockSettings,
+                        onToggleLockedSection = viewModel::toggleLockedSection,
+                        onSetParentalPin = viewModel::setParentalPin,
+                        onClearParentalPin = viewModel::clearParentalPin,
+                        onVerifyParentalPin = viewModel::verifyParentalPin,
+                        onOpenProfiles = { showProfilesDialog = true },
+                        onRestoreBackup = { restored -> viewModel.applyBackupPrefs(restored) },
                     )
                     MainDestination.DIAGNOSTICS -> DiagnosticsScreen(
                         repository = viewModel.repository,
@@ -537,6 +618,54 @@ fun MainShellScreen(
                             context.findActivity()?.finish()
                         },
                         onDismiss = { showExitConfirm = false },
+                    )
+                }
+
+                if (showProfilesDialog) {
+                    ProfileManagerDialog(
+                        profiles = prefs.profiles,
+                        activeProfileId = prefs.activeProfileId,
+                        onSelectProfile = { profile -> viewModel.selectUserProfile(profile.id) },
+                        onAddProfile = { name, colorIdx, isKids -> viewModel.addUserProfile(name, colorIdx, isKids) },
+                        onDeleteProfile = { id -> viewModel.deleteUserProfile(id) },
+                        onDismiss = { showProfilesDialog = false },
+                    )
+                }
+
+                if (showAccountSwitcher) {
+                    QuickAccountSwitcherDialog(
+                        accounts = allAccounts,
+                        activeAccountId = account?.id ?: -1L,
+                        onSwitchAccount = { acc -> viewModel.switchToAccountQuick(acc.id) },
+                        onManageAccounts = onManageAccounts,
+                        onDismiss = { showAccountSwitcher = false },
+                    )
+                }
+
+                pendingLockedDest?.let { dest ->
+                    ParentalPinDialog(
+                        mode = PinDialogMode.VERIFY,
+                        title = context.getString(R.string.pin_enter_to_unlock),
+                        onSubmit = { entered ->
+                            val ok = viewModel.verifyParentalPin(entered)
+                            if (ok) {
+                                pendingLockedDest = null
+                                if (dest == MainDestination.FAVORITES) {
+                                    viewModel.selectCategory(CAT_FAVORITES)
+                                }
+                                viewModel.selectDestination(dest)
+                            }
+                            ok
+                        },
+                        onDismiss = { pendingLockedDest = null },
+                    )
+                }
+
+                if (prefs.showClockOverlay && selectedDest != MainDestination.HOME) {
+                    OnScreenClockCornerBadge(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 12.dp),
                     )
                 }
             }

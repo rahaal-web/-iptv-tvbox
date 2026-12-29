@@ -362,6 +362,115 @@ class IptvRepository(
         IptvResult.Success(saved.toProfile())
     }
 
+    /**
+     * Imports a user-selected M3U file via Android SAF into app-private storage (bounded size,
+     * canonical path verified inside filesDir/m3u_imports) and parses it without requiring storage permissions.
+     */
+    suspend fun loginM3uFromFile(
+        context: android.content.Context,
+        profileName: String,
+        sourceUri: android.net.Uri,
+        rememberMe: Boolean,
+        autoLogin: Boolean,
+        existingAccountId: Long? = null,
+    ): IptvResult<AccountProfile> = withContext(Dispatchers.IO) {
+        val maxBytes = 25L * 1024L * 1024L // 25 MB safety cap
+        val importsDir = java.io.File(context.filesDir, "m3u_imports").apply { mkdirs() }
+        val tempFile = java.io.File(importsDir, "tmp_${System.currentTimeMillis()}.m3u")
+        val copyResult = runCatching {
+            val input = context.contentResolver.openInputStream(sourceUri)
+                ?: error("Unable to open selected file")
+            input.use { ins ->
+                java.io.FileOutputStream(tempFile).use { out ->
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = ins.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) error("M3U file exceeds 25 MB limit")
+                        out.write(buf, 0, read)
+                    }
+                }
+            }
+        }
+        if (copyResult.isFailure) {
+            tempFile.delete()
+            return@withContext IptvResult.Failure(
+                IptvError.Generic(copyResult.exceptionOrNull()?.localizedMessage ?: "Failed to read file")
+            )
+        }
+
+        val now = System.currentTimeMillis()
+        val entity = AccountEntity(
+            id = existingAccountId ?: 0L,
+            profileName = profileName.trim(),
+            providerType = ProviderType.M3U.name,
+            serverUrl = "",
+            usernameEncrypted = "",
+            passwordEncrypted = "",
+            m3uUrlEncrypted = "",
+            status = "Active",
+            expDateEpochSeconds = null,
+            activeConnections = 0,
+            maxConnections = 0,
+            isRemembered = rememberMe,
+            isAutoLogin = autoLogin && rememberMe,
+            lastSyncedAt = now,
+            createdAt = now,
+        )
+
+        val accountId = database.withTransaction {
+            val id = if (entity.id > 0L) {
+                accountDao.update(entity)
+                entity.id
+            } else {
+                accountDao.insert(entity)
+            }
+            if (entity.isAutoLogin) accountDao.clearOtherAutoLogins(id)
+            id
+        }
+
+        val destFile = resolveSafeM3uFile(importsDir, "imported_$accountId.m3u")
+        if (destFile == null) {
+            tempFile.delete()
+            if (existingAccountId == null) accountDao.deleteById(accountId)
+            return@withContext IptvResult.Failure(IptvError.Generic("Invalid import path"))
+        }
+        if (destFile.exists()) destFile.delete()
+        if (!tempFile.renameTo(destFile)) {
+            tempFile.copyTo(destFile, overwrite = true)
+            tempFile.delete()
+        }
+
+        val localMarker = "local://${destFile.absolutePath}"
+        val streamRes = streamM3uToRoom(accountId, localMarker, now)
+        if (streamRes is IptvResult.Failure) {
+            destFile.delete()
+            if (existingAccountId == null) {
+                accountDao.deleteById(accountId)
+            }
+            return@withContext streamRes
+        }
+
+        if (rememberMe) {
+            val updated = entity.copy(id = accountId, m3uUrlEncrypted = safeEncrypt(localMarker))
+            accountDao.update(updated)
+        }
+        sessionCredentials[accountId] = DecryptedCredentials("", "", localMarker)
+        preferences.setActiveAccountId(accountId)
+
+        val saved = accountDao.getAccountById(accountId) ?: entity.copy(id = accountId)
+        IptvResult.Success(saved.toProfile())
+    }
+
+    private fun resolveSafeM3uFile(baseDir: java.io.File, fileName: String): java.io.File? {
+        val baseCanonical = runCatching { baseDir.canonicalPath }.getOrNull() ?: return null
+        val target = java.io.File(baseDir, fileName)
+        val targetCanonical = runCatching { target.canonicalPath }.getOrNull() ?: return null
+        return if (targetCanonical.startsWith(baseCanonical + java.io.File.separator)) target else null
+    }
+
     suspend fun switchAccount(accountId: Long): IptvResult<AccountProfile> = withContext(Dispatchers.IO) {
         val entity = accountDao.getAccountById(accountId)
             ?: return@withContext IptvResult.Failure(IptvError.Generic("Account not found"))
@@ -607,100 +716,126 @@ class IptvRepository(
         val seriesFavIds = seriesDao.getFavoriteIds(accountId).toHashSet()
         val seriesRecent = seriesDao.getRecentEntries(accountId).associate { it.seriesId to it.lastWatchedAt }
 
-        val res = networkClient.streamM3uPlaylist(
-            m3uUrl = m3uUrl,
-            batchSize = 250,
-            onLiveCategories = { cats ->
-                liveDao.insertCategories(
-                    cats.map { LiveCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
+        val onLiveCats: suspend (List<com.example.data.model.ParsedCategory>) -> Unit = { cats ->
+            liveDao.insertCategories(
+                cats.map { LiveCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
+            )
+        }
+        val onLiveChs: suspend (List<com.example.data.model.ParsedChannel>) -> Unit = { chs ->
+            liveDao.insertChannels(
+                chs.map {
+                    val fav = liveFavMap[it.streamId]
+                    LiveChannelEntity(
+                        accountId = accountId,
+                        streamId = it.streamId,
+                        num = it.num,
+                        name = it.name,
+                        streamIcon = it.streamIcon,
+                        epgChannelId = it.epgChannelId,
+                        categoryId = it.categoryId,
+                        directStreamUrl = it.directStreamUrl,
+                        isFavorite = fav != null,
+                        lastWatchedAt = liveRecent[it.streamId] ?: 0L,
+                        tvArchive = it.tvArchive,
+                        syncStamp = syncStamp,
+                        tvArchiveDuration = it.tvArchiveDuration,
+                        favGroup = fav?.favGroup.orEmpty(),
+                        favOrder = fav?.favOrder ?: 0,
+                        searchName = normalizeArabicSearch(it.name),
+                    )
+                }
+            )
+        }
+        val onMovCats: suspend (List<com.example.data.model.ParsedCategory>) -> Unit = { cats ->
+            movieDao.insertCategories(
+                cats.map { MovieCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
+            )
+        }
+        val onMovs: suspend (List<com.example.data.model.ParsedMovie>) -> Unit = { movies ->
+            movieDao.insertMovies(
+                movies.map {
+                    val p = movieProg[it.streamId]
+                    MovieEntity(
+                        accountId = accountId,
+                        streamId = it.streamId,
+                        num = it.num,
+                        name = it.name,
+                        streamIcon = it.streamIcon,
+                        categoryId = it.categoryId,
+                        containerExtension = it.containerExtension,
+                        rating = it.rating,
+                        addedAt = it.addedAt,
+                        directStreamUrl = it.directStreamUrl,
+                        isFavorite = movieFavIds.contains(it.streamId),
+                        lastWatchedAt = p?.lastWatchedAt ?: 0L,
+                        resumePositionMs = p?.resumePositionMs ?: 0L,
+                        durationMs = p?.durationMs ?: 0L,
+                        syncStamp = syncStamp,
+                        searchName = normalizeArabicSearch(it.name),
+                    )
+                }
+            )
+        }
+        val onSerCats: suspend (List<com.example.data.model.ParsedCategory>) -> Unit = { cats ->
+            seriesDao.insertCategories(
+                cats.map { SeriesCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
+            )
+        }
+        val onSer: suspend (List<com.example.data.model.ParsedSeries>) -> Unit = { list ->
+            seriesDao.insertSeries(
+                list.map {
+                    SeriesEntity(
+                        accountId = accountId,
+                        seriesId = it.seriesId,
+                        num = it.num,
+                        name = it.name,
+                        cover = it.cover,
+                        plot = it.plot,
+                        cast = it.cast,
+                        director = it.director,
+                        genre = it.genre,
+                        releaseDate = it.releaseDate,
+                        rating = it.rating,
+                        categoryId = it.categoryId,
+                        lastModified = it.lastModified,
+                        isFavorite = seriesFavIds.contains(it.seriesId),
+                        lastWatchedAt = seriesRecent[it.seriesId] ?: 0L,
+                        syncStamp = syncStamp,
+                        searchName = normalizeArabicSearch(it.name),
+                    )
+                }
+            )
+        }
+
+        val res = if (m3uUrl.startsWith("local://")) {
+            val filePath = m3uUrl.removePrefix("local://")
+            val file = java.io.File(filePath)
+            if (!file.exists() || !file.canRead()) {
+                IptvResult.Failure(IptvError.M3uEmpty)
+            } else {
+                networkClient.streamM3uFromReader(
+                    reader = file.bufferedReader(Charsets.UTF_8, 16 * 1024),
+                    batchSize = 250,
+                    onLiveCategories = onLiveCats,
+                    onLiveChannels = onLiveChs,
+                    onMovieCategories = onMovCats,
+                    onMovies = onMovs,
+                    onSeriesCategories = onSerCats,
+                    onSeries = onSer,
                 )
-            },
-            onLiveChannels = { chs ->
-                liveDao.insertChannels(
-                    chs.map {
-                        val fav = liveFavMap[it.streamId]
-                        LiveChannelEntity(
-                            accountId = accountId,
-                            streamId = it.streamId,
-                            num = it.num,
-                            name = it.name,
-                            streamIcon = it.streamIcon,
-                            epgChannelId = it.epgChannelId,
-                            categoryId = it.categoryId,
-                            directStreamUrl = it.directStreamUrl,
-                            isFavorite = fav != null,
-                            lastWatchedAt = liveRecent[it.streamId] ?: 0L,
-                            tvArchive = it.tvArchive,
-                            syncStamp = syncStamp,
-                            tvArchiveDuration = it.tvArchiveDuration,
-                            favGroup = fav?.favGroup.orEmpty(),
-                            favOrder = fav?.favOrder ?: 0,
-                            searchName = normalizeArabicSearch(it.name),
-                        )
-                    }
-                )
-            },
-            onMovieCategories = { cats ->
-                movieDao.insertCategories(
-                    cats.map { MovieCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
-                )
-            },
-            onMovies = { movies ->
-                movieDao.insertMovies(
-                    movies.map {
-                        val p = movieProg[it.streamId]
-                        MovieEntity(
-                            accountId = accountId,
-                            streamId = it.streamId,
-                            num = it.num,
-                            name = it.name,
-                            streamIcon = it.streamIcon,
-                            categoryId = it.categoryId,
-                            containerExtension = it.containerExtension,
-                            rating = it.rating,
-                            addedAt = it.addedAt,
-                            directStreamUrl = it.directStreamUrl,
-                            isFavorite = movieFavIds.contains(it.streamId),
-                            lastWatchedAt = p?.lastWatchedAt ?: 0L,
-                            resumePositionMs = p?.resumePositionMs ?: 0L,
-                            durationMs = p?.durationMs ?: 0L,
-                            syncStamp = syncStamp,
-                            searchName = normalizeArabicSearch(it.name),
-                        )
-                    }
-                )
-            },
-            onSeriesCategories = { cats ->
-                seriesDao.insertCategories(
-                    cats.map { SeriesCategoryEntity(accountId, it.categoryId, it.name, it.sortOrder, syncStamp) }
-                )
-            },
-            onSeries = { list ->
-                seriesDao.insertSeries(
-                    list.map {
-                        SeriesEntity(
-                            accountId = accountId,
-                            seriesId = it.seriesId,
-                            num = it.num,
-                            name = it.name,
-                            cover = it.cover,
-                            plot = it.plot,
-                            cast = it.cast,
-                            director = it.director,
-                            genre = it.genre,
-                            releaseDate = it.releaseDate,
-                            rating = it.rating,
-                            categoryId = it.categoryId,
-                            lastModified = it.lastModified,
-                            isFavorite = seriesFavIds.contains(it.seriesId),
-                            lastWatchedAt = seriesRecent[it.seriesId] ?: 0L,
-                            syncStamp = syncStamp,
-                            searchName = normalizeArabicSearch(it.name),
-                        )
-                    }
-                )
-            },
-        )
+            }
+        } else {
+            networkClient.streamM3uPlaylist(
+                m3uUrl = m3uUrl,
+                batchSize = 250,
+                onLiveCategories = onLiveCats,
+                onLiveChannels = onLiveChs,
+                onMovieCategories = onMovCats,
+                onMovies = onMovs,
+                onSeriesCategories = onSerCats,
+                onSeries = onSer,
+            )
+        }
 
         return when (res) {
             is IptvResult.Success -> {
@@ -1064,7 +1199,11 @@ class IptvRepository(
             reminderDao.clearForAccount(accountId)
             accountDao.deleteById(accountId)
         }
-        sessionCredentials.remove(accountId)
+        val oldCreds = sessionCredentials.remove(accountId)
+        val localPath = oldCreds?.m3uUrl?.takeIf { it.startsWith("local://") }?.removePrefix("local://")
+        if (!localPath.isNullOrBlank()) {
+            runCatching { java.io.File(localPath).delete() }
+        }
         val prefs = preferences.state.first()
         if (prefs.activeAccountId == accountId) {
             preferences.setActiveAccountId(-1L)

@@ -99,8 +99,51 @@ import com.example.ui.theme.SoftOrchid
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.ui.graphics.Color
+import com.example.BuildConfig
+import com.example.core.preferences.AccentColorPreset
+import com.example.core.preferences.AppPreferences
+import com.example.core.preferences.AppPrefsState
+import com.example.core.preferences.CatalogViewMode
+import com.example.core.preferences.FontScalePreset
+import com.example.core.preferences.LOCK_KEY_FAVORITES
+import com.example.core.preferences.LOCK_KEY_LIVE_TV
+import com.example.core.preferences.LOCK_KEY_MOVIES
+import com.example.core.preferences.LOCK_KEY_SEARCH
+import com.example.core.preferences.LOCK_KEY_SERIES
+import com.example.core.preferences.SettingsBackupManager
+import com.example.core.preferences.ThemeMode
+import com.example.core.util.AppUpdateChecker
+import com.example.core.util.AppUpdateInfo
+import com.example.data.model.IptvResult
+import com.example.data.model.ProviderType
+import com.example.ui.components.AppUpdateResultDialog
+import com.example.ui.components.ParentalPinDialog
+import com.example.ui.components.PinDialogMode
+import com.example.ui.components.SubscriptionExpiryBanner
+import okhttp3.OkHttpClient
 import com.example.ui.theme.remoteFocus
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     account: AccountProfile?,
@@ -135,12 +178,68 @@ fun SettingsScreen(
     onSubtitleSizeChange: (SubtitleSize) -> Unit = {},
     onAutoNextEpisodeChange: (Boolean) -> Unit = {},
     onSkipIntroSecondsChange: (Int) -> Unit = {},
+    prefsState: AppPrefsState = AppPrefsState(),
+    okHttpClient: OkHttpClient? = null,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onAccentColorChange: (AccentColorPreset) -> Unit = {},
+    onFontScaleChange: (FontScalePreset) -> Unit = {},
+    onCatalogViewModeChange: (CatalogViewMode) -> Unit = {},
+    onSimpleHomeModeChange: (Boolean) -> Unit = {},
+    onShowClockOverlayChange: (Boolean) -> Unit = {},
+    onOpenLastChannelChange: (Boolean) -> Unit = {},
+    onKidsModeChange: (Boolean) -> Unit = {},
+    onLockSettingsChange: (Boolean) -> Unit = {},
+    onToggleLockedSection: (String) -> Unit = {},
+    onSetParentalPin: (String) -> Boolean = { false },
+    onClearParentalPin: () -> Unit = {},
+    onVerifyParentalPin: (String) -> Boolean = { false },
+    onOpenProfiles: () -> Unit = {},
+    onRestoreBackup: suspend (AppPreferences.RestoredSafePrefs) -> Unit = {},
 ) {
     val unlimited = stringResource(R.string.expiry_unlimited)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accentPrimary = MaterialTheme.colorScheme.primary
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var isClearingCache by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var pinDialogMode by remember { mutableStateOf<PinDialogMode?>(null) }
+    var pinDialogTitle by remember { mutableStateOf("") }
+    var pinDialogAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = SettingsBackupManager.exportToUri(context, uri, prefsState)
+                val msg = if (res.isSuccess) {
+                    context.getString(R.string.backup_export_success)
+                } else {
+                    context.getString(R.string.backup_export_failed)
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = SettingsBackupManager.importFromUri(context, uri)
+                val restored = res.getOrNull()
+                if (restored != null) {
+                    onRestoreBackup(restored)
+                    Toast.makeText(context, context.getString(R.string.backup_import_success), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, context.getString(R.string.backup_import_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         cacheBytes = computeImageCacheBytes(context)
@@ -168,7 +267,7 @@ fun SettingsScreen(
                 ) {
                     RahaalBrandLogo(iconSize = 62.dp, showWordmark = true, compactHorizontal = false)
                     Text(
-                        text = "v1.0.0",
+                        text = "v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
                     )
@@ -188,6 +287,18 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
+                        if (it.providerType == ProviderType.XTREAM && it.maxConnections > 0) {
+                            Text(
+                                text = stringResource(
+                                    R.string.max_connections,
+                                    it.activeConnections.toString(),
+                                    it.maxConnections.toString(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        SubscriptionExpiryBanner(account = it)
                         Text(
                             text = stringResource(
                                 R.string.last_synced,
@@ -288,6 +399,402 @@ fun SettingsScreen(
                         }
                     },
                 )
+
+                // Batch 5: Appearance & Display
+                SettingsSectionHeader(text = stringResource(R.string.settings_section_appearance))
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.settings_theme_mode),
+                    value = if (prefsState.themeMode == ThemeMode.AMOLED) stringResource(R.string.theme_amoled) else stringResource(R.string.theme_dark),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.theme_dark),
+                                selected = prefsState.themeMode == ThemeMode.DARK,
+                                onClick = { onThemeModeChange(ThemeMode.DARK) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.theme_amoled),
+                                selected = prefsState.themeMode == ThemeMode.AMOLED,
+                                onClick = { onThemeModeChange(ThemeMode.AMOLED) },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.ColorLens,
+                    title = stringResource(R.string.settings_accent_color),
+                    value = stringResource(R.string.settings_accent_color_desc),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AccentColorPreset.entries.forEach { preset ->
+                                val selected = prefsState.accentColor == preset
+                                var dotFocused by remember { mutableStateOf(false) }
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .onFocusChanged { dotFocused = it.isFocused }
+                                        .clip(CircleShape)
+                                        .clickable { onAccentColorChange(preset) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .background(Color(preset.primaryHex), CircleShape)
+                                            .border(
+                                                width = if (dotFocused || selected) 2.5.dp else 1.dp,
+                                                color = if (dotFocused || selected) PureWhite else BorderSubtle,
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.FormatSize,
+                    title = stringResource(R.string.settings_font_size),
+                    value = stringResource(R.string.settings_font_size_desc),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FontScalePreset.entries.forEach { preset ->
+                                MiniSegmentChip(
+                                    label = when (preset) {
+                                        FontScalePreset.SMALL -> "S"
+                                        FontScalePreset.NORMAL -> "M"
+                                        FontScalePreset.LARGE -> "L"
+                                        FontScalePreset.XLARGE -> "XL"
+                                    },
+                                    selected = prefsState.fontScalePreset == preset,
+                                    onClick = { onFontScaleChange(preset) },
+                                )
+                            }
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.GridView,
+                    title = stringResource(R.string.settings_view_mode),
+                    value = if (prefsState.catalogViewMode == CatalogViewMode.GRID) stringResource(R.string.view_mode_grid) else stringResource(R.string.view_mode_list),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.view_mode_grid),
+                                selected = prefsState.catalogViewMode == CatalogViewMode.GRID,
+                                onClick = { onCatalogViewModeChange(CatalogViewMode.GRID) },
+                            )
+                            MiniSegmentChip(
+                                label = stringResource(R.string.view_mode_list),
+                                selected = prefsState.catalogViewMode == CatalogViewMode.LIST,
+                                onClick = { onCatalogViewModeChange(CatalogViewMode.LIST) },
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Home,
+                    title = stringResource(R.string.settings_simple_home),
+                    value = stringResource(R.string.settings_simple_home_desc),
+                    onClick = { onSimpleHomeModeChange(!prefsState.simpleHomeMode) },
+                    trailing = {
+                        Switch(
+                            checked = prefsState.simpleHomeMode,
+                            onCheckedChange = onSimpleHomeModeChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = accentPrimary,
+                            ),
+                        )
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Schedule,
+                    title = stringResource(R.string.settings_show_clock),
+                    value = stringResource(R.string.settings_show_clock_desc),
+                    onClick = { onShowClockOverlayChange(!prefsState.showClockOverlay) },
+                    trailing = {
+                        Switch(
+                            checked = prefsState.showClockOverlay,
+                            onCheckedChange = onShowClockOverlayChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = accentPrimary,
+                            ),
+                        )
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.PlayCircle,
+                    title = stringResource(R.string.settings_open_last_channel),
+                    value = stringResource(R.string.settings_open_last_channel_desc),
+                    onClick = { onOpenLastChannelChange(!prefsState.openLastChannelOnLaunch) },
+                    trailing = {
+                        Switch(
+                            checked = prefsState.openLastChannelOnLaunch,
+                            onCheckedChange = onOpenLastChannelChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = accentPrimary,
+                            ),
+                        )
+                    },
+                )
+
+                // Batch 5: Family & Security
+                SettingsSectionHeader(text = stringResource(R.string.settings_section_family_security))
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Person,
+                    title = stringResource(R.string.profiles_title),
+                    value = prefsState.activeProfile.name,
+                    onClick = onOpenProfiles,
+                    trailing = {
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = accentPrimary)
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.ChildCare,
+                    title = stringResource(R.string.kids_mode_label),
+                    value = stringResource(R.string.settings_kids_mode_desc),
+                    onClick = {
+                        if (prefsState.kidsMode && prefsState.hasParentalPin) {
+                            pinDialogMode = PinDialogMode.VERIFY
+                            pinDialogTitle = context.getString(R.string.pin_enter_to_unlock)
+                            pinDialogAction = { onKidsModeChange(false) }
+                        } else {
+                            onKidsModeChange(!prefsState.kidsMode)
+                        }
+                    },
+                    trailing = {
+                        Switch(
+                            checked = prefsState.kidsMode,
+                            onCheckedChange = { enable ->
+                                if (!enable && prefsState.hasParentalPin) {
+                                    pinDialogMode = PinDialogMode.VERIFY
+                                    pinDialogTitle = context.getString(R.string.pin_enter_to_unlock)
+                                    pinDialogAction = { onKidsModeChange(false) }
+                                } else {
+                                    onKidsModeChange(enable)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = accentPrimary,
+                            ),
+                        )
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Pin,
+                    title = stringResource(R.string.settings_parental_pin),
+                    value = stringResource(if (prefsState.hasParentalPin) R.string.pin_status_set else R.string.pin_status_unset),
+                    onClick = {
+                        if (prefsState.hasParentalPin) {
+                            pinDialogMode = PinDialogMode.VERIFY
+                            pinDialogTitle = context.getString(R.string.pin_verify_current)
+                            pinDialogAction = {
+                                pinDialogMode = PinDialogMode.SET_NEW
+                                pinDialogTitle = context.getString(R.string.pin_set_new_title)
+                                pinDialogAction = null
+                            }
+                        } else {
+                            pinDialogMode = PinDialogMode.SET_NEW
+                            pinDialogTitle = context.getString(R.string.pin_set_new_title)
+                            pinDialogAction = null
+                        }
+                    },
+                    trailing = {
+                        if (prefsState.hasParentalPin) {
+                            MiniSegmentChip(
+                                label = stringResource(R.string.pin_remove),
+                                selected = false,
+                                onClick = {
+                                    pinDialogMode = PinDialogMode.VERIFY
+                                    pinDialogTitle = context.getString(R.string.pin_verify_remove)
+                                    pinDialogAction = { onClearParentalPin() }
+                                },
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.pin_setup),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = accentPrimary,
+                            )
+                        }
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Lock,
+                    title = stringResource(R.string.settings_lock_settings),
+                    value = stringResource(R.string.settings_lock_settings_desc),
+                    onClick = {
+                        if (!prefsState.hasParentalPin) {
+                            pinDialogMode = PinDialogMode.SET_NEW
+                            pinDialogTitle = context.getString(R.string.pin_set_first)
+                            pinDialogAction = { onLockSettingsChange(true) }
+                        } else if (prefsState.lockSettings) {
+                            pinDialogMode = PinDialogMode.VERIFY
+                            pinDialogTitle = context.getString(R.string.pin_enter_to_unlock)
+                            pinDialogAction = { onLockSettingsChange(false) }
+                        } else {
+                            onLockSettingsChange(true)
+                        }
+                    },
+                    trailing = {
+                        Switch(
+                            checked = prefsState.lockSettings && prefsState.hasParentalPin,
+                            onCheckedChange = { wantLock ->
+                                if (!prefsState.hasParentalPin) {
+                                    pinDialogMode = PinDialogMode.SET_NEW
+                                    pinDialogTitle = context.getString(R.string.pin_set_first)
+                                    pinDialogAction = { onLockSettingsChange(true) }
+                                } else if (!wantLock) {
+                                    pinDialogMode = PinDialogMode.VERIFY
+                                    pinDialogTitle = context.getString(R.string.pin_enter_to_unlock)
+                                    pinDialogAction = { onLockSettingsChange(false) }
+                                } else {
+                                    onLockSettingsChange(true)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = PureWhite,
+                                checkedTrackColor = accentPrimary,
+                            ),
+                        )
+                    },
+                )
+
+                Surface(
+                    color = CardSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_lock_sections),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_lock_sections_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        val sectionEntries = listOf(
+                            LOCK_KEY_LIVE_TV to R.string.nav_live_tv,
+                            LOCK_KEY_MOVIES to R.string.nav_movies,
+                            LOCK_KEY_SERIES to R.string.nav_series,
+                            LOCK_KEY_FAVORITES to R.string.nav_favorites,
+                            LOCK_KEY_SEARCH to R.string.unified_search_title,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            sectionEntries.forEach { (key, labelRes) ->
+                                val isLocked = key in prefsState.lockedSections && prefsState.hasParentalPin
+                                MiniSegmentChip(
+                                    label = stringResource(labelRes),
+                                    selected = isLocked,
+                                    onClick = {
+                                        if (!prefsState.hasParentalPin) {
+                                            pinDialogMode = PinDialogMode.SET_NEW
+                                            pinDialogTitle = context.getString(R.string.pin_set_first)
+                                            pinDialogAction = { onToggleLockedSection(key) }
+                                        } else {
+                                            onToggleLockedSection(key)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Batch 5: Speed Test, Backup & Updates
+                SettingsSectionHeader(text = stringResource(R.string.settings_section_tools))
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.NetworkCheck,
+                    title = stringResource(R.string.settings_speed_test),
+                    value = stringResource(R.string.settings_speed_test_desc),
+                    onClick = onOpenDiagnostics,
+                    trailing = {
+                        Icon(Icons.Rounded.NetworkCheck, contentDescription = null, tint = accentPrimary)
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Backup,
+                    title = stringResource(R.string.settings_backup_export),
+                    value = stringResource(R.string.settings_backup_desc),
+                    onClick = { exportBackupLauncher.launch("rahaal_tv_settings_backup.json") },
+                    trailing = {
+                        Icon(Icons.Rounded.Backup, contentDescription = null, tint = accentPrimary)
+                    },
+                )
+
+                SettingsRowCard(
+                    icon = Icons.Rounded.Restore,
+                    title = stringResource(R.string.settings_backup_import),
+                    value = stringResource(R.string.settings_backup_import_desc),
+                    onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    trailing = {
+                        Icon(Icons.Rounded.Restore, contentDescription = null, tint = accentPrimary)
+                    },
+                )
+
+                if (okHttpClient != null) {
+                    SettingsRowCard(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = stringResource(R.string.settings_check_update),
+                        value = stringResource(R.string.settings_check_update_desc, BuildConfig.VERSION_NAME),
+                        onClick = if (!isCheckingUpdate) {
+                            {
+                                isCheckingUpdate = true
+                                scope.launch {
+                                    when (val res = AppUpdateChecker.checkLatestRelease(okHttpClient)) {
+                                        is IptvResult.Success -> updateResult = res.data
+                                        is IptvResult.Failure -> Toast.makeText(
+                                            context,
+                                            context.getString(R.string.update_check_failed),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    isCheckingUpdate = false
+                                }
+                            }
+                        } else null,
+                        trailing = {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = accentPrimary,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = accentPrimary)
+                            }
+                        },
+                    )
+                }
 
                 SettingsRowCard(
                     icon = Icons.Rounded.Image,
@@ -624,6 +1131,56 @@ fun SettingsScreen(
             }
         }
     }
+
+    pinDialogMode?.let { mode ->
+        ParentalPinDialog(
+            mode = mode,
+            title = pinDialogTitle,
+            onSubmit = { entered ->
+                if (mode == PinDialogMode.VERIFY) {
+                    val ok = onVerifyParentalPin(entered)
+                    if (ok) {
+                        val next = pinDialogAction
+                        pinDialogMode = null
+                        pinDialogAction = null
+                        next?.invoke()
+                    }
+                    ok
+                } else {
+                    val saved = onSetParentalPin(entered)
+                    if (saved) {
+                        val next = pinDialogAction
+                        pinDialogMode = null
+                        pinDialogAction = null
+                        next?.invoke()
+                    }
+                    saved
+                }
+            },
+            onDismiss = {
+                pinDialogMode = null
+                pinDialogAction = null
+            },
+        )
+    }
+
+    updateResult?.let { info ->
+        AppUpdateResultDialog(
+            info = info,
+            context = context,
+            onDismiss = { updateResult = null },
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+    )
 }
 
 @Composable

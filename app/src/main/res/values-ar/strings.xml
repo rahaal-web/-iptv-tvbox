@@ -414,4 +414,86 @@
     <string name="fav_group_delete">حذف المجموعة</string>
     <string name="fav_move_up">نقل لأعلى في المفضلة</string>
     <string name="fav_move_down">نقل لأسفل في المفضلة</string>
+
+    <!-- Batch 5: Appearance, Accounts, Profiles, Parental Security & Backup -->
+    <string name="settings_section_appearance">الشكل والعرض</string>
+    <string name="settings_section_family_security">العائلة والأمان</string>
+    <string name="settings_section_tools">اختبار السرعة والنسخ الاحتياطي والتحديث</string>
+
+    <string name="settings_theme_mode">ثيم التطبيق</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_amoled">AMOLED</string>
+
+    <string name="settings_accent_color">لون التطبيق</string>
+    <string name="settings_accent_color_desc">اختر اللون المميز للتطبيق</string>
+
+    <string name="settings_font_size">حجم الخط</string>
+    <string name="settings_font_size_desc">تعديل حجم النصوص في التطبيق</string>
+
+    <string name="settings_view_mode">طريقة العرض</string>
+    <string name="view_mode_grid">شبكة</string>
+    <string name="view_mode_list">قائمة</string>
+
+    <string name="settings_simple_home">شاشة رئيسية بسيطة</string>
+    <string name="settings_simple_home_desc">عرض كروت كبيرة وواضحة للأقسام</string>
+
+    <string name="settings_show_clock">الساعة على الشاشة</string>
+    <string name="settings_show_clock_desc">إظهار الساعة الحالية في الزاوية</string>
+
+    <string name="settings_open_last_channel">فتح آخر قناة عند التشغيل</string>
+    <string name="settings_open_last_channel_desc">تشغيل آخر قناة مباشرة تلقائيًا عند فتح التطبيق</string>
+
+    <string name="profiles_title">الملفات الشخصية</string>
+    <string name="profile_name_hint">اسم الملف الشخصي…</string>
+    <string name="profile_is_kids">ملف أطفال</string>
+    <string name="profile_add">إضافة ملف</string>
+    <string name="kids_mode_label">وضع الأطفال</string>
+    <string name="settings_kids_mode_desc">إخفاء القنوات والعناوين غير المناسبة تلقائيًا</string>
+
+    <string name="quick_switch_account">تبديل الحساب سريعًا</string>
+    <string name="manage_or_add_account">إدارة أو إضافة حساب</string>
+    <string name="import_m3u_file">استيراد ملف M3U</string>
+
+    <string name="expiry_banner_soon">ينتهي اشتراكك خلال %1$d يوم/أيام. يرجى التجديد قريبًا.</string>
+    <string name="expiry_banner_expired">انتهى اشتراكك الحالي.</string>
+
+    <string name="settings_parental_pin">الرقم السري للرقابة الأبوية</string>
+    <string name="pin_status_set">محمي برقم سري</string>
+    <string name="pin_status_unset">غير مفعل</string>
+    <string name="pin_setup">تعيين رمز</string>
+    <string name="pin_remove">إلغاء</string>
+    <string name="pin_set_new_title">إنشاء رقم سري</string>
+    <string name="pin_set_first">عيّن رقمًا سريًا أولًا لتفعيل القفل</string>
+    <string name="pin_verify_current">أدخل الرقم السري الحالي</string>
+    <string name="pin_verify_remove">أدخل الرقم السري للإلغاء</string>
+    <string name="pin_enter_to_unlock">أدخل الرقم السري</string>
+    <string name="pin_wrong">الرقم السري غير صحيح. حاول مرة أخرى.</string>
+    <string name="pin_min_length">يجب أن يكون الرقم السري 4 أرقام على الأقل.</string>
+
+    <string name="settings_lock_settings">قفل الإعدادات</string>
+    <string name="settings_lock_settings_desc">طلب الرقم السري قبل فتح الإعدادات</string>
+    <string name="settings_lock_sections">قفل أقسام محددة</string>
+    <string name="settings_lock_sections_desc">اضغط على القسم لقفله أو فتحه بالرقم السري</string>
+
+    <string name="settings_speed_test">اختبار السرعة</string>
+    <string name="settings_speed_test_desc">فتح التشخيص وقياس سرعة التحميل</string>
+
+    <string name="settings_backup_export">نسخ الإعدادات احتياطيًا</string>
+    <string name="settings_backup_desc">حفظ الإعدادات بدون كلمات السر أو الرقم السري</string>
+    <string name="settings_backup_import">استعادة الإعدادات</string>
+    <string name="settings_backup_import_desc">استيراد الإعدادات من ملف JSON محفوظ</string>
+    <string name="backup_export_success">تم حفظ النسخة الاحتياطية للإعدادات.</string>
+    <string name="backup_export_failed">تعذر حفظ النسخة الاحتياطية.</string>
+    <string name="backup_import_success">تمت استعادة الإعدادات.</string>
+    <string name="backup_import_failed">ملف النسخة الاحتياطية غير صالح أو تعذر قراءته.</string>
+
+    <string name="settings_check_update">فحص التحديثات</string>
+    <string name="settings_check_update_desc">الإصدار الحالي: %1$s</string>
+    <string name="update_available_title">يوجد إصدار جديد</string>
+    <string name="update_up_to_date_title">التطبيق محدث</string>
+    <string name="update_available_msg">يتوفر الإصدار %1$s (لديك %2$s).</string>
+    <string name="update_up_to_date_msg">أنت تستخدم أحدث إصدار (%1$s).</string>
+    <string name="update_open_page">فتح صفحة الإصدار</string>
+    <string name="update_check_failed">تعذر فحص وجود تحديثات.</string>
+    <string name="btn_close">إغلاق</string>
 </resources>

@@ -30,34 +30,71 @@ import java.util.Locale
 
 val LocalIsTv = compositionLocalOf { false }
 val LocalLowEndMode = compositionLocalOf { false }
+val LocalAccentColor = compositionLocalOf { ElectricPurple }
+val LocalAccentSoft = compositionLocalOf { SoftOrchid }
+val LocalAccentDeep = compositionLocalOf { NeonMagenta }
+val LocalThemeMode = compositionLocalOf { com.example.core.preferences.ThemeMode.DARK }
 
-private val RahaalDarkColorScheme = darkColorScheme(
-    primary = ElectricPurple,
-    onPrimary = TextPrimary,
-    primaryContainer = PurpleContainer,
-    onPrimaryContainer = SoftOrchid,
-    secondary = NeonMagenta,
-    onSecondary = TextPrimary,
-    secondaryContainer = CardSurfaceHighest,
-    onSecondaryContainer = SoftOrchid,
-    tertiary = IndigoAccent,
-    onTertiary = TextPrimary,
-    background = VoidBackground,
-    onBackground = TextPrimary,
-    surface = DeepSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = CardSurface,
-    onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = VoidBackground,
-    surfaceContainerLow = DeepSurface,
-    surfaceContainer = CardSurface,
-    surfaceContainerHigh = CardSurfaceHigh,
-    surfaceContainerHighest = CardSurfaceHighest,
-    outline = BorderSubtle,
-    outlineVariant = ColorBorderVariant,
-    error = ErrorCoral,
-    onError = TextPrimary,
-)
+private fun buildRahaalColorScheme(
+    themeMode: com.example.core.preferences.ThemeMode,
+    accent: com.example.core.preferences.AccentColorPreset,
+) = if (themeMode == com.example.core.preferences.ThemeMode.AMOLED) {
+    darkColorScheme(
+        primary = Color(accent.primaryHex),
+        onPrimary = TextPrimary,
+        primaryContainer = Color(accent.containerHex),
+        onPrimaryContainer = Color(accent.softHex),
+        secondary = Color(accent.deepHex),
+        onSecondary = TextPrimary,
+        secondaryContainer = Color(0xFF1A1A22),
+        onSecondaryContainer = Color(accent.softHex),
+        tertiary = IndigoAccent,
+        onTertiary = TextPrimary,
+        background = PureBlack,
+        onBackground = TextPrimary,
+        surface = Color(0xFF060608),
+        onSurface = TextPrimary,
+        surfaceVariant = Color(0xFF0E0E13),
+        onSurfaceVariant = TextSecondary,
+        surfaceContainerLowest = PureBlack,
+        surfaceContainerLow = Color(0xFF060608),
+        surfaceContainer = Color(0xFF0E0E13),
+        surfaceContainerHigh = Color(0xFF16161E),
+        surfaceContainerHighest = Color(0xFF1F1F29),
+        outline = Color(0xFF23232E),
+        outlineVariant = Color(0xFF1A1A23),
+        error = ErrorCoral,
+        onError = TextPrimary,
+    )
+} else {
+    darkColorScheme(
+        primary = Color(accent.primaryHex),
+        onPrimary = TextPrimary,
+        primaryContainer = Color(accent.containerHex),
+        onPrimaryContainer = Color(accent.softHex),
+        secondary = Color(accent.deepHex),
+        onSecondary = TextPrimary,
+        secondaryContainer = CardSurfaceHighest,
+        onSecondaryContainer = Color(accent.softHex),
+        tertiary = IndigoAccent,
+        onTertiary = TextPrimary,
+        background = VoidBackground,
+        onBackground = TextPrimary,
+        surface = DeepSurface,
+        onSurface = TextPrimary,
+        surfaceVariant = CardSurface,
+        onSurfaceVariant = TextSecondary,
+        surfaceContainerLowest = VoidBackground,
+        surfaceContainerLow = DeepSurface,
+        surfaceContainer = CardSurface,
+        surfaceContainerHigh = CardSurfaceHigh,
+        surfaceContainerHighest = CardSurfaceHighest,
+        outline = BorderSubtle,
+        outlineVariant = ColorBorderVariant,
+        error = ErrorCoral,
+        onError = TextPrimary,
+    )
+}
 
 private val RahaalShapes = Shapes(
     small = RoundedCornerShape(10.dp),
@@ -114,6 +151,9 @@ fun RahaalTvTheme(
     languageCode: String = "en",
     isTv: Boolean = false,
     lowEndMode: Boolean = false,
+    themeMode: com.example.core.preferences.ThemeMode = com.example.core.preferences.ThemeMode.DARK,
+    accentColor: com.example.core.preferences.AccentColorPreset = com.example.core.preferences.AccentColorPreset.CRIMSON,
+    fontScalePreset: com.example.core.preferences.FontScalePreset = com.example.core.preferences.FontScalePreset.NORMAL,
     content: @Composable () -> Unit,
 ) {
     val isArabic = languageCode == "ar"
@@ -140,16 +180,24 @@ fun RahaalTvTheme(
         }
     }
 
+    val colorScheme = remember(themeMode, accentColor) {
+        buildRahaalColorScheme(themeMode, accentColor)
+    }
+
     CompositionLocalProvider(
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedConfig,
         LocalLayoutDirection provides layoutDirection,
         LocalIsTv provides isTv,
         LocalLowEndMode provides lowEndMode,
+        LocalAccentColor provides Color(accentColor.primaryHex),
+        LocalAccentSoft provides Color(accentColor.softHex),
+        LocalAccentDeep provides Color(accentColor.deepHex),
+        LocalThemeMode provides themeMode,
     ) {
         MaterialTheme(
-            colorScheme = RahaalDarkColorScheme,
-            typography = buildAppTypography(isArabic, isTv),
+            colorScheme = colorScheme,
+            typography = buildAppTypography(isArabic, isTv, fontScalePreset.multiplier),
             shapes = RahaalShapes,
             content = content,
         )

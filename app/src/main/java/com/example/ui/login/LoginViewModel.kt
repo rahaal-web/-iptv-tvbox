@@ -116,6 +116,34 @@ class LoginViewModel(
         }
     }
 
+    fun importM3uFile(
+        context: android.content.Context,
+        sourceUri: android.net.Uri,
+        onSuccess: (Long) -> Unit,
+    ) {
+        val state = _uiState.value
+        val name = state.profileName.trim().ifBlank { "Local M3U" }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            when (val res = repository.loginM3uFromFile(
+                context = context,
+                profileName = name,
+                sourceUri = sourceUri,
+                rememberMe = state.rememberMe,
+                autoLogin = state.autoLogin,
+                existingAccountId = state.editingAccountId,
+            )) {
+                is IptvResult.Success -> {
+                    _uiState.update { LoginUiState(providerType = ProviderType.M3U) }
+                    onSuccess(res.data.id)
+                }
+                is IptvResult.Failure -> {
+                    _uiState.update { it.copy(isLoading = false, error = res.error) }
+                }
+            }
+        }
+    }
+
     fun startEditAccount(account: AccountProfile) {
         viewModelScope.launch {
             val pair = repository.getDecryptedCredentialsForEdit(account.id) ?: return@launch

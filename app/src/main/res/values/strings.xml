@@ -414,4 +414,86 @@
     <string name="fav_group_delete">Delete group</string>
     <string name="fav_move_up">Move Up in Favorites</string>
     <string name="fav_move_down">Move Down in Favorites</string>
+
+    <!-- Batch 5: Appearance, Accounts, Profiles, Parental Security & Backup -->
+    <string name="settings_section_appearance">Appearance &amp; Display</string>
+    <string name="settings_section_family_security">Family &amp; Security</string>
+    <string name="settings_section_tools">Speed Test, Backup &amp; Updates</string>
+
+    <string name="settings_theme_mode">App Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_amoled">AMOLED</string>
+
+    <string name="settings_accent_color">App Color</string>
+    <string name="settings_accent_color_desc">Choose your highlight color</string>
+
+    <string name="settings_font_size">Font Size</string>
+    <string name="settings_font_size_desc">Adjust text size across the app</string>
+
+    <string name="settings_view_mode">View Mode</string>
+    <string name="view_mode_grid">Grid</string>
+    <string name="view_mode_list">List</string>
+
+    <string name="settings_simple_home">Simple Home Screen</string>
+    <string name="settings_simple_home_desc">Show large easy-to-read section cards</string>
+
+    <string name="settings_show_clock">On-Screen Clock</string>
+    <string name="settings_show_clock_desc">Display live clock corner badge</string>
+
+    <string name="settings_open_last_channel">Open Last Channel on Launch</string>
+    <string name="settings_open_last_channel_desc">Resume your previous live channel automatically</string>
+
+    <string name="profiles_title">Profiles</string>
+    <string name="profile_name_hint">Profile name…</string>
+    <string name="profile_is_kids">Kids profile</string>
+    <string name="profile_add">Add Profile</string>
+    <string name="kids_mode_label">Kids Mode</string>
+    <string name="settings_kids_mode_desc">Hide adult channels and titles automatically</string>
+
+    <string name="quick_switch_account">Quick Switch Account</string>
+    <string name="manage_or_add_account">Manage or Add Account</string>
+    <string name="import_m3u_file">Import M3U File</string>
+
+    <string name="expiry_banner_soon">Subscription expires in %1$d day(s). Please renew soon.</string>
+    <string name="expiry_banner_expired">Your subscription has expired.</string>
+
+    <string name="settings_parental_pin">Parental PIN</string>
+    <string name="pin_status_set">Protected with PIN</string>
+    <string name="pin_status_unset">Not set</string>
+    <string name="pin_setup">Set PIN</string>
+    <string name="pin_remove">Remove</string>
+    <string name="pin_set_new_title">Create Parental PIN</string>
+    <string name="pin_set_first">Set a PIN first to enable locks</string>
+    <string name="pin_verify_current">Enter Current PIN</string>
+    <string name="pin_verify_remove">Enter PIN to Remove</string>
+    <string name="pin_enter_to_unlock">Enter Parental PIN</string>
+    <string name="pin_wrong">Incorrect PIN. Try again.</string>
+    <string name="pin_min_length">PIN must be at least 4 digits.</string>
+
+    <string name="settings_lock_settings">Lock Settings</string>
+    <string name="settings_lock_settings_desc">Require PIN before opening Settings</string>
+    <string name="settings_lock_sections">Lock Sections</string>
+    <string name="settings_lock_sections_desc">Tap a section to lock or unlock it with your PIN</string>
+
+    <string name="settings_speed_test">Speed Test</string>
+    <string name="settings_speed_test_desc">Open diagnostics and run download speed test</string>
+
+    <string name="settings_backup_export">Backup Settings</string>
+    <string name="settings_backup_desc">Export preferences without passwords or PIN</string>
+    <string name="settings_backup_import">Restore Settings</string>
+    <string name="settings_backup_import_desc">Import settings from a backup JSON file</string>
+    <string name="backup_export_success">Settings backup saved.</string>
+    <string name="backup_export_failed">Failed to save settings backup.</string>
+    <string name="backup_import_success">Settings restored.</string>
+    <string name="backup_import_failed">Invalid or unreadable backup file.</string>
+
+    <string name="settings_check_update">Check for Update</string>
+    <string name="settings_check_update_desc">Current version: %1$s</string>
+    <string name="update_available_title">Update Available</string>
+    <string name="update_up_to_date_title">Up to Date</string>
+    <string name="update_available_msg">Version %1$s is available (you have %2$s).</string>
+    <string name="update_up_to_date_msg">You are running the latest version (%1$s).</string>
+    <string name="update_open_page">Open Release Page</string>
+    <string name="update_check_failed">Could not check for updates.</string>
+    <string name="btn_close">Close</string>
 </resources>

@@ -59,9 +59,22 @@ import com.example.ui.theme.SoftOrchid
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.remoteFocus
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import com.example.core.preferences.UserProfile
+import com.example.data.model.ProviderType
+import com.example.ui.components.PROFILE_AVATAR_COLORS
+import com.example.ui.components.SubscriptionExpiryBanner
+import com.example.ui.components.formatExpiryDate
+import com.example.ui.components.rememberLiveClockText
+import com.example.ui.theme.EmeraldLive
 import kotlinx.coroutines.delay
 
 @Composable
@@ -94,10 +107,16 @@ fun HomeScreen(
     lastFocusedHomeDest: MainDestination = MainDestination.LIVE_TV,
     onSaveLastFocusedDest: (MainDestination) -> Unit = {},
     onOpenRemoteGuide: () -> Unit = {},
+    simpleHomeMode: Boolean = false,
+    kidsMode: Boolean = false,
+    activeProfile: UserProfile? = null,
+    lockedDestinations: Set<MainDestination> = emptySet(),
+    onOpenProfiles: () -> Unit = {},
+    onOpenAccountSwitcher: () -> Unit = {},
 ) {
-    val clockText = remember {
-        SimpleDateFormat("HH:mm · EEE, d MMM", Locale.getDefault()).format(Date())
-    }
+    val clockText = rememberLiveClockText()
+    val unlimited = stringResource(R.string.expiry_unlimited)
+    val accentPrimary = MaterialTheme.colorScheme.primary
     val listState = rememberPersistentLazyListState(
         initial = initialScrollPosition,
         itemCount = 20,
@@ -123,7 +142,7 @@ fun HomeScreen(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (simpleHomeMode) 18.dp else 20.dp),
     ) {
         item {
             Row(
@@ -141,13 +160,50 @@ fun HomeScreen(
                         compactHorizontal = true,
                     )
                     Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = account?.profileName ?: stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                            )
+                            if (kidsMode) {
+                                Surface(
+                                    color = EmeraldLive.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ChildCare, null, tint = EmeraldLive, modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = stringResource(R.string.kids_mode_label),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = EmeraldLive,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            text = account?.profileName ?: stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = clockText,
+                            text = buildString {
+                                append(clockText)
+                                if (account != null) {
+                                    val expText = formatExpiryDate(account.expDateEpochSeconds, unlimited)
+                                    if (account.providerType == ProviderType.XTREAM && account.expDateEpochSeconds != null && account.expDateEpochSeconds > 0L) {
+                                        append("  ·  ")
+                                        append(expText)
+                                    }
+                                    if (account.providerType == ProviderType.XTREAM && account.maxConnections > 0) {
+                                        append("  ·  ")
+                                        append("${account.activeConnections}/${account.maxConnections}")
+                                    }
+                                }
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -157,6 +213,39 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    var profileFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onOpenProfiles,
+                        modifier = Modifier
+                            .onFocusChanged { profileFocused = it.isFocused }
+                            .remoteFocus(focused = profileFocused, shape = CircleShape)
+                            .testTag("home_profiles_button"),
+                    ) {
+                        val avatarColor = PROFILE_AVATAR_COLORS.getOrElse(activeProfile?.colorIndex ?: 0) { accentPrimary }
+                        Surface(
+                            color = avatarColor,
+                            shape = CircleShape,
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                if (activeProfile?.isKids == true) {
+                                    Icon(Icons.Rounded.ChildCare, stringResource(R.string.profiles_title), tint = TextPrimary, modifier = Modifier.size(16.dp))
+                                } else {
+                                    Icon(Icons.Rounded.Person, stringResource(R.string.profiles_title), tint = TextPrimary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    var accountsFocused by remember { mutableStateOf(false) }
+                    IconButton(
+                        onClick = onOpenAccountSwitcher,
+                        modifier = Modifier
+                            .onFocusChanged { accountsFocused = it.isFocused }
+                            .remoteFocus(focused = accountsFocused, shape = RoundedCornerShape(12.dp))
+                            .testTag("home_switch_account_button"),
+                    ) {
+                        Icon(Icons.Rounded.ManageAccounts, stringResource(R.string.quick_switch_account), tint = TextPrimary)
+                    }
                     var searchFocused by remember { mutableStateOf(false) }
                     IconButton(
                         onClick = { onNavigate(MainDestination.SEARCH) },
@@ -206,7 +295,7 @@ fun HomeScreen(
                             .testTag("home_settings_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Settings,
+                            imageVector = if (MainDestination.SETTINGS in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.nav_settings),
                             tint = TextPrimary,
                         )
@@ -215,79 +304,164 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Star, null, tint = NeonMagenta, modifier = Modifier.size(20.dp))
-                Text(stringResource(R.string.featured_sections), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+        if (account != null) {
+            item {
+                SubscriptionExpiryBanner(account = account)
             }
         }
 
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FeaturedSectionCard(
-                    title = stringResource(R.string.nav_live_tv),
-                    subtitle = stringResource(R.string.section_live_tv_sub),
-                    icon = Icons.Rounded.LiveTv,
-                    backgroundColor = ElectricPurple,
-                    badgeText = "$channelCount",
-                    onClick = {
-                        onSaveLastFocusedDest(MainDestination.LIVE_TV)
-                        onNavigate(MainDestination.LIVE_TV)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(liveSectionFocus)
-                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.LIVE_TV) }
-                        .testTag("section_card_live_tv"),
-                )
-                FeaturedSectionCard(
-                    title = stringResource(R.string.nav_movies),
-                    subtitle = stringResource(R.string.section_movies_sub),
-                    icon = Icons.Rounded.Movie,
-                    backgroundColor = SectionMoviesStart,
-                    badgeText = "$movieCount",
-                    onClick = {
-                        onSaveLastFocusedDest(MainDestination.MOVIES)
-                        onNavigate(MainDestination.MOVIES)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(moviesSectionFocus)
-                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.MOVIES) }
-                        .testTag("section_card_movies"),
-                )
-                FeaturedSectionCard(
-                    title = stringResource(R.string.nav_series),
-                    subtitle = stringResource(R.string.section_series_sub),
-                    icon = Icons.Rounded.VideoLibrary,
-                    backgroundColor = SectionSeriesStart,
-                    badgeText = "$seriesCount",
-                    onClick = {
-                        onSaveLastFocusedDest(MainDestination.SERIES)
-                        onNavigate(MainDestination.SERIES)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(seriesSectionFocus)
-                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.SERIES) }
-                        .testTag("section_card_series"),
-                )
-                FeaturedSectionCard(
-                    title = stringResource(R.string.nav_favorites),
-                    subtitle = stringResource(R.string.section_favorites_sub),
-                    icon = Icons.Rounded.Favorite,
-                    backgroundColor = SectionFavEnd,
-                    badgeText = "$favoriteCount",
-                    onClick = {
-                        onSaveLastFocusedDest(MainDestination.FAVORITES)
-                        onNavigate(MainDestination.FAVORITES)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(favSectionFocus)
-                        .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.FAVORITES) }
-                        .testTag("section_card_favorites"),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Star, null, tint = accentPrimary, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.featured_sections), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            }
+        }
+
+        if (simpleHomeMode) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        FeaturedSectionCard(
+                            title = stringResource(R.string.nav_live_tv),
+                            subtitle = stringResource(R.string.section_live_tv_sub),
+                            icon = if (MainDestination.LIVE_TV in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.LiveTv,
+                            backgroundColor = accentPrimary,
+                            badgeText = "$channelCount",
+                            onClick = {
+                                onSaveLastFocusedDest(MainDestination.LIVE_TV)
+                                onNavigate(MainDestination.LIVE_TV)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(152.dp)
+                                .focusRequester(liveSectionFocus)
+                                .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.LIVE_TV) }
+                                .testTag("section_card_live_tv"),
+                        )
+                        FeaturedSectionCard(
+                            title = stringResource(R.string.nav_movies),
+                            subtitle = stringResource(R.string.section_movies_sub),
+                            icon = if (MainDestination.MOVIES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.Movie,
+                            backgroundColor = SectionMoviesStart,
+                            badgeText = "$movieCount",
+                            onClick = {
+                                onSaveLastFocusedDest(MainDestination.MOVIES)
+                                onNavigate(MainDestination.MOVIES)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(152.dp)
+                                .focusRequester(moviesSectionFocus)
+                                .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.MOVIES) }
+                                .testTag("section_card_movies"),
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        FeaturedSectionCard(
+                            title = stringResource(R.string.nav_series),
+                            subtitle = stringResource(R.string.section_series_sub),
+                            icon = if (MainDestination.SERIES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.VideoLibrary,
+                            backgroundColor = SectionSeriesStart,
+                            badgeText = "$seriesCount",
+                            onClick = {
+                                onSaveLastFocusedDest(MainDestination.SERIES)
+                                onNavigate(MainDestination.SERIES)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(152.dp)
+                                .focusRequester(seriesSectionFocus)
+                                .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.SERIES) }
+                                .testTag("section_card_series"),
+                        )
+                        FeaturedSectionCard(
+                            title = stringResource(R.string.nav_favorites),
+                            subtitle = stringResource(R.string.section_favorites_sub),
+                            icon = if (MainDestination.FAVORITES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.Favorite,
+                            backgroundColor = SectionFavEnd,
+                            badgeText = "$favoriteCount",
+                            onClick = {
+                                onSaveLastFocusedDest(MainDestination.FAVORITES)
+                                onNavigate(MainDestination.FAVORITES)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(152.dp)
+                                .focusRequester(favSectionFocus)
+                                .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.FAVORITES) }
+                                .testTag("section_card_favorites"),
+                        )
+                    }
+                }
+            }
+        } else {
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeaturedSectionCard(
+                        title = stringResource(R.string.nav_live_tv),
+                        subtitle = stringResource(R.string.section_live_tv_sub),
+                        icon = if (MainDestination.LIVE_TV in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.LiveTv,
+                        backgroundColor = accentPrimary,
+                        badgeText = "$channelCount",
+                        onClick = {
+                            onSaveLastFocusedDest(MainDestination.LIVE_TV)
+                            onNavigate(MainDestination.LIVE_TV)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(liveSectionFocus)
+                            .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.LIVE_TV) }
+                            .testTag("section_card_live_tv"),
+                    )
+                    FeaturedSectionCard(
+                        title = stringResource(R.string.nav_movies),
+                        subtitle = stringResource(R.string.section_movies_sub),
+                        icon = if (MainDestination.MOVIES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.Movie,
+                        backgroundColor = SectionMoviesStart,
+                        badgeText = "$movieCount",
+                        onClick = {
+                            onSaveLastFocusedDest(MainDestination.MOVIES)
+                            onNavigate(MainDestination.MOVIES)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(moviesSectionFocus)
+                            .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.MOVIES) }
+                            .testTag("section_card_movies"),
+                    )
+                    FeaturedSectionCard(
+                        title = stringResource(R.string.nav_series),
+                        subtitle = stringResource(R.string.section_series_sub),
+                        icon = if (MainDestination.SERIES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.VideoLibrary,
+                        backgroundColor = SectionSeriesStart,
+                        badgeText = "$seriesCount",
+                        onClick = {
+                            onSaveLastFocusedDest(MainDestination.SERIES)
+                            onNavigate(MainDestination.SERIES)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(seriesSectionFocus)
+                            .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.SERIES) }
+                            .testTag("section_card_series"),
+                    )
+                    FeaturedSectionCard(
+                        title = stringResource(R.string.nav_favorites),
+                        subtitle = stringResource(R.string.section_favorites_sub),
+                        icon = if (MainDestination.FAVORITES in lockedDestinations) Icons.Rounded.Lock else Icons.Rounded.Favorite,
+                        backgroundColor = SectionFavEnd,
+                        badgeText = "$favoriteCount",
+                        onClick = {
+                            onSaveLastFocusedDest(MainDestination.FAVORITES)
+                            onNavigate(MainDestination.FAVORITES)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(favSectionFocus)
+                            .onFocusChanged { if (it.isFocused) onSaveLastFocusedDest(MainDestination.FAVORITES) }
+                            .testTag("section_card_favorites"),
+                    )
+                }
             }
         }
 

@@ -103,6 +103,9 @@ class MainActivity : ComponentActivity() {
                 languageCode = prefs.languageCode,
                 isTv = isTv,
                 lowEndMode = prefs.lowEndMode,
+                themeMode = prefs.themeMode,
+                accentColor = prefs.accentColor,
+                fontScalePreset = prefs.fontScalePreset,
             ) {
                 RahaalRootApp(
                     container = appContainer,
@@ -113,6 +116,7 @@ class MainActivity : ComponentActivity() {
                     aspectRatioMode = prefs.aspectRatioMode,
                     lastLiveCategoryId = prefs.lastLiveCategoryId,
                     lastLiveChannelId = prefs.lastLiveChannelId,
+                    openLastChannelOnLaunch = prefs.openLastChannelOnLaunch,
                     bufferPreset = prefs.bufferPreset,
                     decoderMode = prefs.decoderMode,
                     subtitleSize = prefs.subtitleSize,
@@ -149,6 +153,7 @@ private fun RahaalRootApp(
     aspectRatioMode: AspectRatioMode,
     lastLiveCategoryId: String,
     lastLiveChannelId: String,
+    openLastChannelOnLaunch: Boolean,
     bufferPreset: BufferPreset,
     decoderMode: DecoderMode,
     subtitleSize: SubtitleSize,
@@ -159,14 +164,23 @@ private fun RahaalRootApp(
     var rootScreen by remember { mutableStateOf<RootScreen>(RootScreen.Splash) }
     var cachedAccountId by remember { mutableStateOf(-1L) }
 
-    // Instant startup from Room cache (no artificial splash delay)
+    // Instant startup from Room cache (optionally resuming last live channel when enabled)
     LaunchedEffect(Unit) {
         val autoAccount = container.repository.getAutoLoginAccount()
-        rootScreen = if (autoAccount != null) {
+        if (autoAccount != null) {
             cachedAccountId = autoAccount.id
-            RootScreen.Main
+            if (openLastChannelOnLaunch && lastLiveChannelId.isNotBlank()) {
+                val lastCh = container.repository.getChannelById(autoAccount.id, lastLiveChannelId)
+                rootScreen = if (lastCh != null) {
+                    RootScreen.LivePlayer(autoAccount.id, lastCh, lastLiveCategoryId)
+                } else {
+                    RootScreen.Main
+                }
+            } else {
+                rootScreen = RootScreen.Main
+            }
         } else {
-            RootScreen.Login(fromMain = false)
+            rootScreen = RootScreen.Login(fromMain = false)
         }
     }
     val effectiveAccountId = if (activeAccountId > 0L) activeAccountId else cachedAccountId

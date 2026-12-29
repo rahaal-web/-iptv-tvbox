@@ -25,9 +25,13 @@ val PlusJakartaSansFontFamily = FontFamily(
 /**
  * Scales typography larger on Android TV for 10-foot viewing while keeping mobile compact.
  */
-fun buildAppTypography(isArabic: Boolean, isTv: Boolean = false): Typography {
+fun buildAppTypography(
+    isArabic: Boolean,
+    isTv: Boolean = false,
+    fontScaleMultiplier: Float = 1.0f,
+): Typography {
     val family = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
-    val scale = if (isTv) 1.22f else 1.0f
+    val scale = (if (isTv) 1.22f else 1.0f) * fontScaleMultiplier.coerceIn(0.85f, 1.35f)
     fun sz(base: Int) = (base * scale).sp
     return Typography(
         displaySmall = TextStyle(

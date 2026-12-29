@@ -27,9 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Mic
@@ -113,6 +115,9 @@ fun LiveTvScreen(
     activeFavGroup: String = "",
     onSelectFavGroup: (String) -> Unit = {},
     onOpenManageFavGroups: () -> Unit = {},
+    viewMode: com.example.core.preferences.CatalogViewMode = com.example.core.preferences.CatalogViewMode.GRID,
+    onToggleViewMode: () -> Unit = {},
+    kidsMode: Boolean = false,
 ) {
     val context = LocalContext.current
     var showSearchKeyboard by remember { mutableStateOf(false) }
@@ -174,10 +179,15 @@ fun LiveTvScreen(
             maxWidth >= 600.dp -> 3
             else -> 2
         }
-        val gridColumns = if (isSplitLayout && !isSidebarExpanded) {
+        val gridColumns = if (viewMode == com.example.core.preferences.CatalogViewMode.LIST) {
+            1
+        } else if (isSplitLayout && !isSidebarExpanded) {
             baseColumns + 1
         } else {
             baseColumns
+        }
+        val visibleChannels = remember(channels, kidsMode) {
+            if (kidsMode) channels.filterNot { com.example.core.util.KidsContentFilter.isAdultText(it.name) } else channels
         }
         val inlineSearch = maxWidth >= 520.dp
 
@@ -289,10 +299,29 @@ fun LiveTvScreen(
 
                 if (!isRefreshing) {
                     Text(
-                        text = stringResource(R.string.channels_count, if (totalChannelCount > 0) totalChannelCount else channels.size),
+                        text = stringResource(R.string.channels_count, if (totalChannelCount > 0) totalChannelCount else visibleChannels.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                         maxLines = 1,
+                    )
+                }
+
+                var viewFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = onToggleViewMode,
+                    modifier = Modifier
+                        .onFocusChanged { viewFocused = it.isFocused }
+                        .remoteFocus(focused = viewFocused, shape = RoundedCornerShape(12.dp))
+                        .testTag("live_view_mode_button"),
+                ) {
+                    Icon(
+                        imageVector = if (viewMode == com.example.core.preferences.CatalogViewMode.GRID) {
+                            Icons.AutoMirrored.Rounded.ViewList
+                        } else {
+                            Icons.Rounded.GridView
+                        },
+                        contentDescription = stringResource(R.string.settings_view_mode),
+                        tint = TextPrimary,
                     )
                 }
 
@@ -477,7 +506,7 @@ fun LiveTvScreen(
                     }
                     else -> {
                         TvChannelGridRecyclerView(
-                            channels = channels,
+                            channels = visibleChannels,
                             spanCount = gridColumns,
                             isTv = isTv,
                             showLogos = showLogos,

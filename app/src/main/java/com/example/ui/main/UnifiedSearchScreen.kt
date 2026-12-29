@@ -108,7 +108,17 @@ fun UnifiedSearchScreen(
     onOpenMovie: (MovieEntity) -> Unit,
     onOpenSeries: (SeriesEntity) -> Unit,
     onBack: () -> Unit,
+    kidsMode: Boolean = false,
 ) {
+    val visibleChannels = remember(channels, kidsMode) {
+        if (kidsMode) channels.filterNot { com.example.core.util.KidsContentFilter.isAdultText(it.name) } else channels
+    }
+    val visibleMovies = remember(movies, kidsMode) {
+        if (kidsMode) movies.filterNot { com.example.core.util.KidsContentFilter.isAdultText(it.name) } else movies
+    }
+    val visibleSeries = remember(series, kidsMode) {
+        if (kidsMode) series.filterNot { com.example.core.util.KidsContentFilter.isAdultText(it.name) } else series
+    }
     val context = LocalContext.current
     var showOsk by remember { mutableStateOf(false) }
 
@@ -319,7 +329,7 @@ fun UnifiedSearchScreen(
                     }
                 }
             }
-        } else if (isLoading && channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
+        } else if (isLoading && visibleChannels.isEmpty() && visibleMovies.isEmpty() && visibleSeries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -328,7 +338,7 @@ fun UnifiedSearchScreen(
             ) {
                 CircularProgressIndicator(color = ElectricPurple)
             }
-        } else if (channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
+        } else if (visibleChannels.isEmpty() && visibleMovies.isEmpty() && visibleSeries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -347,17 +357,17 @@ fun UnifiedSearchScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                if (channels.isNotEmpty()) {
+                if (visibleChannels.isNotEmpty()) {
                     item(key = "header_channels") {
                         SearchSectionHeader(
                             icon = Icons.Rounded.LiveTv,
                             title = stringResource(R.string.nav_live_tv),
-                            count = channels.size,
+                            count = visibleChannels.size,
                         )
                     }
                     item(key = "row_channels") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(channels, key = { "ch_${it.streamId}" }) { ch ->
+                            items(visibleChannels, key = { "ch_${it.streamId}" }) { ch ->
                                 SearchResultCard(
                                     title = ch.name,
                                     subtitle = "#${ch.num}",
@@ -373,17 +383,17 @@ fun UnifiedSearchScreen(
                     }
                 }
 
-                if (movies.isNotEmpty()) {
+                if (visibleMovies.isNotEmpty()) {
                     item(key = "header_movies") {
                         SearchSectionHeader(
                             icon = Icons.Rounded.Movie,
                             title = stringResource(R.string.nav_movies),
-                            count = movies.size,
+                            count = visibleMovies.size,
                         )
                     }
                     item(key = "row_movies") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(movies, key = { "mv_${it.streamId}" }) { mv ->
+                            items(visibleMovies, key = { "mv_${it.streamId}" }) { mv ->
                                 SearchResultCard(
                                     title = mv.name,
                                     subtitle = mv.rating.takeIf { it.isNotBlank() && it != "0" }.orEmpty(),
@@ -399,17 +409,17 @@ fun UnifiedSearchScreen(
                     }
                 }
 
-                if (series.isNotEmpty()) {
+                if (visibleSeries.isNotEmpty()) {
                     item(key = "header_series") {
                         SearchSectionHeader(
                             icon = Icons.Rounded.Tv,
                             title = stringResource(R.string.nav_series),
-                            count = series.size,
+                            count = visibleSeries.size,
                         )
                     }
                     item(key = "row_series") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(series, key = { "sr_${it.seriesId}" }) { sr ->
+                            items(visibleSeries, key = { "sr_${it.seriesId}" }) { sr ->
                                 SearchResultCard(
                                     title = sr.name,
                                     subtitle = sr.rating.takeIf { it.isNotBlank() && it != "0" }.orEmpty(),

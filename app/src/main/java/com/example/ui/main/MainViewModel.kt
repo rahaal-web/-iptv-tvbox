@@ -196,6 +196,9 @@ class MainViewModel(
         .flatMapLatest { id -> if (id > 0L) repository.observeAccount(id) else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val allAccounts: StateFlow<List<AccountProfile>> = repository.observeAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Bounded counts & Home preview flows
     val channelCount: StateFlow<Int> = activeAccountId
         .flatMapLatest { id -> if (id > 0L) repository.observeChannelCount(id) else flowOf(0) }
@@ -733,6 +736,77 @@ class MainViewModel(
     fun setSubtitleSize(size: SubtitleSize) { viewModelScope.launch { repository.preferences.setSubtitleSize(size) } }
     fun setAutoNextEpisode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setAutoNextEpisode(enabled) } }
     fun setSkipIntroSeconds(seconds: Int) { viewModelScope.launch { repository.preferences.setSkipIntroSeconds(seconds) } }
+    fun setThemeMode(mode: com.example.core.preferences.ThemeMode) { viewModelScope.launch { repository.preferences.setThemeMode(mode) } }
+    fun setAccentColor(preset: com.example.core.preferences.AccentColorPreset) { viewModelScope.launch { repository.preferences.setAccentColor(preset) } }
+    fun setFontScalePreset(preset: com.example.core.preferences.FontScalePreset) { viewModelScope.launch { repository.preferences.setFontScalePreset(preset) } }
+    fun setCatalogViewMode(mode: com.example.core.preferences.CatalogViewMode) { viewModelScope.launch { repository.preferences.setCatalogViewMode(mode) } }
+    fun toggleCatalogViewMode() {
+        val next = if (prefsState.value.catalogViewMode == com.example.core.preferences.CatalogViewMode.GRID) {
+            com.example.core.preferences.CatalogViewMode.LIST
+        } else {
+            com.example.core.preferences.CatalogViewMode.GRID
+        }
+        setCatalogViewMode(next)
+    }
+    fun setSimpleHomeMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setSimpleHomeMode(enabled) } }
+    fun setShowClockOverlay(enabled: Boolean) { viewModelScope.launch { repository.preferences.setShowClockOverlay(enabled) } }
+    fun setOpenLastChannelOnLaunch(enabled: Boolean) { viewModelScope.launch { repository.preferences.setOpenLastChannelOnLaunch(enabled) } }
+    fun setKidsMode(enabled: Boolean) { viewModelScope.launch { repository.preferences.setKidsMode(enabled) } }
+    fun setLockSettings(locked: Boolean) { viewModelScope.launch { repository.preferences.setLockSettings(locked) } }
+    fun toggleLockedSection(sectionKey: String) { viewModelScope.launch { repository.preferences.toggleLockedSection(sectionKey) } }
+
+    fun setParentalPin(rawPin: String): Boolean {
+        if (!com.example.core.security.ParentalPinCrypto.isValidPinFormat(rawPin)) return false
+        val hash = com.example.core.security.ParentalPinCrypto.hashPin(rawPin)
+        viewModelScope.launch { repository.preferences.setParentalPinHash(hash) }
+        return true
+    }
+
+    fun clearParentalPin() {
+        viewModelScope.launch { repository.preferences.setParentalPinHash("") }
+    }
+
+    fun verifyParentalPin(rawPin: String): Boolean =
+        com.example.core.security.ParentalPinCrypto.verifyPin(rawPin, prefsState.value.parentalPinHash)
+
+    fun isSectionLocked(dest: MainDestination): Boolean {
+        val prefs = prefsState.value
+        if (!prefs.hasParentalPin) return false
+        return when (dest) {
+            MainDestination.SETTINGS, MainDestination.DIAGNOSTICS -> prefs.lockSettings
+            MainDestination.LIVE_TV -> com.example.core.preferences.LOCK_KEY_LIVE_TV in prefs.lockedSections
+            MainDestination.MOVIES -> com.example.core.preferences.LOCK_KEY_MOVIES in prefs.lockedSections
+            MainDestination.SERIES -> com.example.core.preferences.LOCK_KEY_SERIES in prefs.lockedSections
+            MainDestination.FAVORITES -> com.example.core.preferences.LOCK_KEY_FAVORITES in prefs.lockedSections
+            MainDestination.SEARCH -> com.example.core.preferences.LOCK_KEY_SEARCH in prefs.lockedSections
+            MainDestination.HOME -> false
+        }
+    }
+
+    fun addUserProfile(name: String, colorIndex: Int, isKids: Boolean) {
+        viewModelScope.launch { repository.preferences.addProfile(name, colorIndex, isKids) }
+    }
+
+    fun deleteUserProfile(profileId: String) {
+        viewModelScope.launch { repository.preferences.deleteProfile(profileId) }
+    }
+
+    fun selectUserProfile(profileId: String) {
+        viewModelScope.launch { repository.preferences.setActiveProfile(profileId) }
+    }
+
+    fun switchToAccountQuick(accountId: Long) {
+        if (accountId == activeAccountId.value) return
+        viewModelScope.launch {
+            clearAllPagedStates()
+            repository.switchAccount(accountId)
+            _selectedDestination.value = MainDestination.HOME
+        }
+    }
+
+    suspend fun applyBackupPrefs(restored: com.example.core.preferences.AppPreferences.RestoredSafePrefs) {
+        repository.preferences.applyRestoredSafePrefs(restored)
+    }
 
     fun setColorButtonAction(key: ColorButtonKey, action: ColorButtonAction) {
         viewModelScope.launch { repository.preferences.setColorButtonAction(key, action) }

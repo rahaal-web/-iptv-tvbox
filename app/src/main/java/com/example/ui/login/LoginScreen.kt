@@ -270,6 +270,14 @@ private fun LoginFormCard(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     var activeOskField by remember { mutableStateOf<LoginOskField?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val m3uFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importM3uFile(context, uri, onLoginSuccess)
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -406,6 +414,33 @@ private fun LoginFormCard(
                     },
                     modifier = Modifier.testTag("m3u_url_input"),
                 )
+                var fileBtnFocused by remember { mutableStateOf(false) }
+                val fileShape = RoundedCornerShape(12.dp)
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        m3uFilePicker.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*"))
+                    },
+                    enabled = !uiState.isLoading,
+                    shape = fileShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .onFocusChanged { fileBtnFocused = it.isFocused }
+                        .remoteFocus(fileBtnFocused, fileShape)
+                        .testTag("import_m3u_file_button"),
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = SoftOrchid,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.import_m3u_file),
+                        color = TextPrimary,
+                    )
+                }
             }
 
             // Remember me & Auto login checkboxes

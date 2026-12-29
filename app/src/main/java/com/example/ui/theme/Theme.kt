@@ -166,10 +166,9 @@ fun RahaalTvTheme(
         val config = Configuration(baseContext.resources.configuration)
         config.setLocale(locale)
         config.setLayoutDirection(locale)
-        val wrapped = baseContext.createConfigurationContext(config)
-        object : ContextWrapper(wrapped) {
-            override fun getSystemService(name: String): Any? =
-                baseContext.getSystemService(name)
+        val configContext = baseContext.createConfigurationContext(config)
+        object : ContextWrapper(baseContext) {
+            override fun getResources(): android.content.res.Resources = configContext.resources
         }
     }
 

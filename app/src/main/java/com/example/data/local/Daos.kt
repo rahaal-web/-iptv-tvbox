@@ -64,26 +64,38 @@ interface LiveDao {
     @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND categoryId = :categoryId ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
     suspend fun getChannelsPageByCategory(accountId: Long, categoryId: String, limit: Int, offset: Int): List<LiveChannelEntity>
 
-    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 ORDER BY name ASC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 ORDER BY favOrder ASC, num ASC, name ASC LIMIT :limit OFFSET :offset")
     suspend fun getChannelsPageFavorites(accountId: Long, limit: Int, offset: Int): List<LiveChannelEntity>
+
+    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 AND favGroup = :favGroup ORDER BY favOrder ASC, num ASC, name ASC LIMIT :limit OFFSET :offset")
+    suspend fun getChannelsPageFavoritesByGroup(accountId: Long, favGroup: String, limit: Int, offset: Int): List<LiveChannelEntity>
 
     @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND lastWatchedAt > 0 ORDER BY lastWatchedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getChannelsPageRecent(accountId: Long, limit: Int, offset: Int): List<LiveChannelEntity>
 
-    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND name LIKE '%' || :query || '%' ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
-    suspend fun getChannelsPageSearch(accountId: Long, query: String, limit: Int, offset: Int): List<LiveChannelEntity>
+    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%') ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
+    suspend fun getChannelsPageSearch(accountId: Long, query: String, rawQuery: String, limit: Int, offset: Int): List<LiveChannelEntity>
 
     @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND categoryId = :categoryId")
     suspend fun countChannelsByCategory(accountId: Long, categoryId: String): Int
 
+    @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 AND favGroup = :favGroup")
+    suspend fun countFavoritesByGroup(accountId: Long, favGroup: String): Int
+
     @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND lastWatchedAt > 0")
     suspend fun countRecentChannels(accountId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND name LIKE '%' || :query || '%'")
-    suspend fun countSearchChannels(accountId: Long, query: String): Int
+    @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%')")
+    suspend fun countSearchChannels(accountId: Long, query: String, rawQuery: String): Int
 
-    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 ORDER BY name ASC LIMIT 24")
+    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 ORDER BY favOrder ASC, num ASC, name ASC LIMIT 24")
     fun observeFavoritesPreview(accountId: Long): Flow<List<LiveChannelEntity>>
+
+    @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 ORDER BY favOrder ASC, num ASC, name ASC")
+    suspend fun getAllFavoritesOrdered(accountId: Long): List<LiveChannelEntity>
+
+    @Query("SELECT DISTINCT favGroup FROM live_channels WHERE accountId = :accountId AND isFavorite = 1 AND favGroup != '' ORDER BY favGroup ASC")
+    suspend fun getDistinctFavoriteGroups(accountId: Long): List<String>
 
     @Query("SELECT * FROM live_channels WHERE accountId = :accountId AND lastWatchedAt > 0 ORDER BY lastWatchedAt DESC LIMIT 20")
     fun observeRecent(accountId: Long): Flow<List<LiveChannelEntity>>
@@ -127,8 +139,8 @@ interface LiveDao {
     @Query("SELECT COUNT(*) FROM live_channels WHERE accountId = :accountId AND isFavorite = 1")
     fun observeFavoriteCount(accountId: Long): Flow<Int>
 
-    @Query("SELECT streamId FROM live_channels WHERE accountId = :accountId AND isFavorite = 1")
-    suspend fun getFavoriteIds(accountId: Long): List<String>
+    @Query("SELECT streamId, favGroup, favOrder FROM live_channels WHERE accountId = :accountId AND isFavorite = 1")
+    suspend fun getFavoriteMeta(accountId: Long): List<FavoriteMetaEntry>
 
     @Query("SELECT streamId, lastWatchedAt FROM live_channels WHERE accountId = :accountId AND lastWatchedAt > 0")
     suspend fun getRecentEntries(accountId: Long): List<RecentEntry>
@@ -136,8 +148,29 @@ interface LiveDao {
     @Query("UPDATE live_channels SET isFavorite = :favorite WHERE accountId = :accountId AND streamId = :streamId")
     suspend fun setFavorite(accountId: Long, streamId: String, favorite: Boolean)
 
+    @Query("UPDATE live_channels SET isFavorite = :favorite, favOrder = :favOrder WHERE accountId = :accountId AND streamId = :streamId")
+    suspend fun setFavoriteWithOrder(accountId: Long, streamId: String, favorite: Boolean, favOrder: Int)
+
+    @Query("SELECT COALESCE(MAX(favOrder), 0) FROM live_channels WHERE accountId = :accountId AND isFavorite = 1")
+    suspend fun getMaxFavoriteOrder(accountId: Long): Int
+
+    @Query("UPDATE live_channels SET favGroup = :favGroup WHERE accountId = :accountId AND streamId = :streamId")
+    suspend fun setFavoriteGroup(accountId: Long, streamId: String, favGroup: String)
+
+    @Query("UPDATE live_channels SET favGroup = '' WHERE accountId = :accountId AND favGroup = :favGroup")
+    suspend fun clearFavoriteGroup(accountId: Long, favGroup: String)
+
+    @Query("UPDATE live_channels SET favOrder = :favOrder WHERE accountId = :accountId AND streamId = :streamId")
+    suspend fun setFavoriteOrder(accountId: Long, streamId: String, favOrder: Int)
+
     @Query("UPDATE live_channels SET lastWatchedAt = :timestamp WHERE accountId = :accountId AND streamId = :streamId")
     suspend fun markWatched(accountId: Long, streamId: String, timestamp: Long)
+
+    @Query("SELECT streamId, name FROM live_channels WHERE accountId = :accountId AND searchName = '' LIMIT :limit")
+    suspend fun getChannelsMissingSearchName(accountId: Long, limit: Int): List<SearchNameBackfillEntry>
+
+    @Query("UPDATE live_channels SET searchName = :searchName WHERE accountId = :accountId AND streamId = :streamId")
+    suspend fun updateSearchName(accountId: Long, streamId: String, searchName: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(categories: List<LiveCategoryEntity>)
@@ -175,8 +208,8 @@ interface MovieDao {
     @Query("SELECT * FROM movies WHERE accountId = :accountId AND lastWatchedAt > 0 ORDER BY lastWatchedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getMoviesPageRecent(accountId: Long, limit: Int, offset: Int): List<MovieEntity>
 
-    @Query("SELECT * FROM movies WHERE accountId = :accountId AND name LIKE '%' || :query || '%' ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
-    suspend fun getMoviesPageSearch(accountId: Long, query: String, limit: Int, offset: Int): List<MovieEntity>
+    @Query("SELECT * FROM movies WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%') ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
+    suspend fun getMoviesPageSearch(accountId: Long, query: String, rawQuery: String, limit: Int, offset: Int): List<MovieEntity>
 
     @Query("SELECT COUNT(*) FROM movies WHERE accountId = :accountId AND categoryId = :categoryId")
     suspend fun countMoviesByCategory(accountId: Long, categoryId: String): Int
@@ -187,8 +220,14 @@ interface MovieDao {
     @Query("SELECT COUNT(*) FROM movies WHERE accountId = :accountId AND lastWatchedAt > 0")
     suspend fun countRecentMovies(accountId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM movies WHERE accountId = :accountId AND name LIKE '%' || :query || '%'")
-    suspend fun countSearchMovies(accountId: Long, query: String): Int
+    @Query("SELECT COUNT(*) FROM movies WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%')")
+    suspend fun countSearchMovies(accountId: Long, query: String, rawQuery: String): Int
+
+    @Query("SELECT streamId, name FROM movies WHERE accountId = :accountId AND searchName = '' LIMIT :limit")
+    suspend fun getMoviesMissingSearchName(accountId: Long, limit: Int): List<SearchNameBackfillEntry>
+
+    @Query("UPDATE movies SET searchName = :searchName WHERE accountId = :accountId AND streamId = :streamId")
+    suspend fun updateSearchName(accountId: Long, streamId: String, searchName: String)
 
     @Query("SELECT * FROM movies WHERE accountId = :accountId AND lastWatchedAt > 0 ORDER BY lastWatchedAt DESC LIMIT 16")
     fun observeContinueWatching(accountId: Long): Flow<List<MovieEntity>>
@@ -253,8 +292,8 @@ interface SeriesDao {
     @Query("SELECT * FROM series WHERE accountId = :accountId AND lastWatchedAt > 0 ORDER BY lastWatchedAt DESC LIMIT :limit OFFSET :offset")
     suspend fun getSeriesPageRecent(accountId: Long, limit: Int, offset: Int): List<SeriesEntity>
 
-    @Query("SELECT * FROM series WHERE accountId = :accountId AND name LIKE '%' || :query || '%' ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
-    suspend fun getSeriesPageSearch(accountId: Long, query: String, limit: Int, offset: Int): List<SeriesEntity>
+    @Query("SELECT * FROM series WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%') ORDER BY num ASC, name ASC LIMIT :limit OFFSET :offset")
+    suspend fun getSeriesPageSearch(accountId: Long, query: String, rawQuery: String, limit: Int, offset: Int): List<SeriesEntity>
 
     @Query("SELECT COUNT(*) FROM series WHERE accountId = :accountId AND categoryId = :categoryId")
     suspend fun countSeriesByCategory(accountId: Long, categoryId: String): Int
@@ -265,8 +304,14 @@ interface SeriesDao {
     @Query("SELECT COUNT(*) FROM series WHERE accountId = :accountId AND lastWatchedAt > 0")
     suspend fun countRecentSeries(accountId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM series WHERE accountId = :accountId AND name LIKE '%' || :query || '%'")
-    suspend fun countSearchSeries(accountId: Long, query: String): Int
+    @Query("SELECT COUNT(*) FROM series WHERE accountId = :accountId AND (searchName LIKE '%' || :query || '%' OR name LIKE '%' || :rawQuery || '%')")
+    suspend fun countSearchSeries(accountId: Long, query: String, rawQuery: String): Int
+
+    @Query("SELECT seriesId AS streamId, name FROM series WHERE accountId = :accountId AND searchName = '' LIMIT :limit")
+    suspend fun getSeriesMissingSearchName(accountId: Long, limit: Int): List<SearchNameBackfillEntry>
+
+    @Query("UPDATE series SET searchName = :searchName WHERE accountId = :accountId AND seriesId = :seriesId")
+    suspend fun updateSearchName(accountId: Long, seriesId: String, searchName: String)
 
     @Query("SELECT * FROM series WHERE accountId = :accountId ORDER BY lastModified DESC LIMIT 16")
     fun observeRecentAdded(accountId: Long): Flow<List<SeriesEntity>>
@@ -339,3 +384,39 @@ data class SeriesRecentEntry(
     val seriesId: String,
     val lastWatchedAt: Long,
 )
+
+data class FavoriteMetaEntry(
+    val streamId: String,
+    val favGroup: String,
+    val favOrder: Int,
+)
+
+data class SearchNameBackfillEntry(
+    val streamId: String,
+    val name: String,
+)
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM program_reminders WHERE accountId = :accountId AND endEpochSec > :nowEpochSec ORDER BY startEpochSec ASC")
+    fun observeUpcomingReminders(accountId: Long, nowEpochSec: Long): Flow<List<ProgramReminderEntity>>
+
+    @Query("SELECT * FROM program_reminders WHERE accountId = :accountId AND streamId = :streamId AND endEpochSec > :nowEpochSec ORDER BY startEpochSec ASC")
+    suspend fun getRemindersForChannel(accountId: Long, streamId: String, nowEpochSec: Long): List<ProgramReminderEntity>
+
+    @Query("SELECT * FROM program_reminders WHERE accountId = :accountId AND streamId = :streamId AND startEpochSec = :startEpochSec LIMIT 1")
+    suspend fun findReminder(accountId: Long, streamId: String, startEpochSec: Long): ProgramReminderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(reminder: ProgramReminderEntity): Long
+
+    @Query("DELETE FROM program_reminders WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM program_reminders WHERE accountId = :accountId")
+    suspend fun clearForAccount(accountId: Long)
+
+    @Query("DELETE FROM program_reminders WHERE endEpochSec <= :nowEpochSec")
+    suspend fun deleteExpired(nowEpochSec: Long)
+}
+

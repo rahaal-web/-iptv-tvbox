@@ -49,7 +49,7 @@ const val PAGE_SIZE_ITEMS_LOW_END = 30
 const val BACKGROUND_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
 enum class MainDestination {
-    HOME, LIVE_TV, MOVIES, SERIES, FAVORITES, SETTINGS, DIAGNOSTICS
+    HOME, LIVE_TV, MOVIES, SERIES, FAVORITES, SEARCH, SETTINGS, DIAGNOSTICS
 }
 
 sealed interface MainEvent {
@@ -99,6 +99,25 @@ class MainViewModel(
     val selectedSeriesCategoryId: StateFlow<String> = _selectedSeriesCategoryId
     private val _seriesSearchQuery = MutableStateFlow("")
     val seriesSearchQuery: StateFlow<String> = _seriesSearchQuery
+
+    // Favorites custom group filter
+    private val _activeFavGroup = MutableStateFlow("")
+    val activeFavGroup: StateFlow<String> = _activeFavGroup
+    private val _favoriteGroups = MutableStateFlow<List<String>>(emptyList())
+    val favoriteGroups: StateFlow<List<String>> = _favoriteGroups
+
+    // Unified cross-catalog search
+    private val _unifiedSearchQuery = MutableStateFlow("")
+    val unifiedSearchQuery: StateFlow<String> = _unifiedSearchQuery
+    private val _unifiedChannels = MutableStateFlow<List<LiveChannelEntity>>(emptyList())
+    val unifiedChannels: StateFlow<List<LiveChannelEntity>> = _unifiedChannels
+    private val _unifiedMovies = MutableStateFlow<List<MovieEntity>>(emptyList())
+    val unifiedMovies: StateFlow<List<MovieEntity>> = _unifiedMovies
+    private val _unifiedSeries = MutableStateFlow<List<SeriesEntity>>(emptyList())
+    val unifiedSeries: StateFlow<List<SeriesEntity>> = _unifiedSeries
+    private val _unifiedSearching = MutableStateFlow(false)
+    val unifiedSearching: StateFlow<Boolean> = _unifiedSearching
+    private var unifiedSearchJob: Job? = null
 
     private val _refreshState = MutableStateFlow(RefreshUiState())
     val refreshState: StateFlow<RefreshUiState> = _refreshState
@@ -277,6 +296,10 @@ class MainViewModel(
                     if (bgRefreshedForAccount != id) {
                         bgRefreshedForAccount = id
                         launchBackgroundRefreshIfStale(id)
+                        viewModelScope.launch {
+                            repository.ensureSearchNamesBackfilled(id)
+                            refreshFavoriteGroups(id)
+                        }
                     }
                 } else {
                     restoredPrefsForAccount = -1L
@@ -356,8 +379,8 @@ class MainViewModel(
             if (debounceMs > 0L) delay(debounceMs)
             _liveChannelsPage.update { it.copy(isLoading = true, items = if (debounceMs > 0L) it.items else emptyList()) }
             val pageSize = currentPageSize()
-            val total = repository.getLiveChannelCountForFilter(accountId, categoryId, query)
-            val page = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, 0)
+            val total = repository.getLiveChannelCountForFilter(accountId, categoryId, query, _activeFavGroup.value)
+            val page = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, 0, _activeFavGroup.value)
             if (gen == liveChanGen) {
                 _liveChannelsPage.value = PagedListState(
                     items = page,
@@ -379,7 +402,7 @@ class MainViewModel(
         val pageSize = currentPageSize()
         _liveChannelsPage.update { it.copy(isLoading = true) }
         liveChanJob = viewModelScope.launch {
-            val next = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, cur.items.size)
+            val next = repository.getLiveChannelsPage(accountId, categoryId, query, pageSize, cur.items.size, _activeFavGroup.value)
             if (gen == liveChanGen) {
                 val merged = cur.items + next
                 _liveChannelsPage.value = PagedListState(
@@ -595,6 +618,7 @@ class MainViewModel(
                 _selectedCategoryId.value = CAT_FAVORITES
                 _searchQuery.value = ""
                 if (_liveCategoriesPage.value.items.isEmpty()) resetAndLoadLiveCategories(id)
+                refreshFavoriteGroups(id)
                 resetAndLoadLiveChannels(id, CAT_FAVORITES, "")
             }
             MainDestination.MOVIES -> {
@@ -611,6 +635,11 @@ class MainViewModel(
                 if (seriesCount.value == 0 && autoSyncedSeriesForAccount != id) {
                     autoSyncedSeriesForAccount = id
                     refreshSeries()
+                }
+            }
+            MainDestination.SEARCH -> {
+                if (_unifiedSearchQuery.value.isNotBlank()) {
+                    runUnifiedSearch(_unifiedSearchQuery.value, debounceMs = 0L)
                 }
             }
             MainDestination.HOME, MainDestination.SETTINGS, MainDestination.DIAGNOSTICS -> Unit
@@ -790,6 +819,122 @@ class MainViewModel(
         }
         viewModelScope.launch {
             repository.toggleSeriesFavorite(series.accountId, series.seriesId, series.isFavorite)
+        }
+    }
+
+    // --- Favorite Groups & Manual Sorting ---
+
+    fun refreshFavoriteGroups(accountId: Long = activeAccountId.value) {
+        if (accountId <= 0L) return
+        viewModelScope.launch {
+            _favoriteGroups.value = repository.getDistinctFavoriteGroups(accountId)
+        }
+    }
+
+    fun selectFavoriteGroup(groupName: String) {
+        _activeFavGroup.value = groupName
+        liveGridScrollPos = SavedScrollPosition()
+        resetAndLoadLiveChannels(categoryId = CAT_FAVORITES, query = "")
+    }
+
+    fun createFavoriteGroup(groupName: String) {
+        val cleaned = groupName.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            repository.preferences.addFavoriteGroup(cleaned)
+            refreshFavoriteGroups()
+        }
+    }
+
+    fun deleteFavoriteGroup(groupName: String) {
+        val id = activeAccountId.value
+        if (id <= 0L) return
+        viewModelScope.launch {
+            repository.deleteFavoriteGroup(id, groupName)
+            if (_activeFavGroup.value == groupName) {
+                _activeFavGroup.value = ""
+            }
+            refreshFavoriteGroups(id)
+            if (_selectedCategoryId.value == CAT_FAVORITES) {
+                resetAndLoadLiveChannels(id, CAT_FAVORITES, "")
+            }
+        }
+    }
+
+    fun assignChannelToFavoriteGroup(channel: LiveChannelEntity, groupName: String) {
+        val cleaned = groupName.trim()
+        _liveChannelsPage.update { state ->
+            state.copy(
+                items = state.items.map {
+                    if (it.streamId == channel.streamId && it.accountId == channel.accountId) {
+                        it.copy(favGroup = cleaned)
+                    } else it
+                }
+            )
+        }
+        viewModelScope.launch {
+            repository.setFavoriteGroup(channel.accountId, channel.streamId, cleaned)
+            refreshFavoriteGroups(channel.accountId)
+            if (_selectedCategoryId.value == CAT_FAVORITES && _activeFavGroup.value.isNotEmpty() && _activeFavGroup.value != cleaned) {
+                resetAndLoadLiveChannels(channel.accountId, CAT_FAVORITES, "")
+            }
+        }
+    }
+
+    fun moveFavoriteChannel(channel: LiveChannelEntity, moveUp: Boolean) {
+        viewModelScope.launch {
+            val moved = repository.moveFavoriteChannel(channel.accountId, channel.streamId, moveUp)
+            if (moved && _selectedCategoryId.value == CAT_FAVORITES) {
+                resetAndLoadLiveChannels(channel.accountId, CAT_FAVORITES, "")
+            }
+        }
+    }
+
+    // --- Unified Search & History ---
+
+    fun updateUnifiedSearchQuery(query: String) {
+        _unifiedSearchQuery.value = query
+        runUnifiedSearch(query, debounceMs = 200L)
+    }
+
+    fun submitUnifiedSearch(query: String) {
+        val cleaned = query.trim()
+        if (cleaned.length >= 2) {
+            viewModelScope.launch { repository.preferences.addSearchHistory(cleaned) }
+        }
+        runUnifiedSearch(cleaned, debounceMs = 0L)
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        viewModelScope.launch { repository.preferences.removeSearchHistoryItem(query) }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch { repository.preferences.clearSearchHistory() }
+    }
+
+    private fun runUnifiedSearch(query: String, debounceMs: Long) {
+        val id = activeAccountId.value
+        unifiedSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (id <= 0L || trimmed.isEmpty()) {
+            _unifiedChannels.value = emptyList()
+            _unifiedMovies.value = emptyList()
+            _unifiedSeries.value = emptyList()
+            _unifiedSearching.value = false
+            return
+        }
+        unifiedSearchJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            _unifiedSearching.value = true
+            val limit = 24
+            val ch = repository.getLiveChannelsPage(id, CAT_ALL, trimmed, limit, 0)
+            val mv = repository.getMoviesPage(id, CAT_ALL, trimmed, limit, 0)
+            val sr = repository.getSeriesPage(id, CAT_ALL, trimmed, limit, 0)
+            _unifiedChannels.value = ch
+            _unifiedMovies.value = mv
+            _unifiedSeries.value = sr
+            _unifiedSearching.value = false
         }
     }
 

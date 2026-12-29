@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SeriesCategoryEntity::class,
         SeriesEntity::class,
         EpisodeProgressEntity::class,
+        ProgramReminderEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class RahaalDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class RahaalDatabase : RoomDatabase() {
     abstract fun liveDao(): LiveDao
     abstract fun movieDao(): MovieDao
     abstract fun seriesDao(): SeriesDao
+    abstract fun reminderDao(): ReminderDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -155,6 +157,37 @@ abstract class RahaalDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `live_channels` ADD COLUMN `tvArchiveDuration` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `live_channels` ADD COLUMN `favGroup` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `live_channels` ADD COLUMN `favOrder` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `live_channels` ADD COLUMN `searchName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `movies` ADD COLUMN `searchName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `series` ADD COLUMN `searchName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_channels_accountId_searchName` ON `live_channels` (`accountId`, `searchName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_channels_accountId_isFavorite_favOrder` ON `live_channels` (`accountId`, `isFavorite`, `favOrder`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_live_channels_accountId_isFavorite_favGroup` ON `live_channels` (`accountId`, `isFavorite`, `favGroup`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_movies_accountId_searchName` ON `movies` (`accountId`, `searchName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_series_accountId_searchName` ON `series` (`accountId`, `searchName`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `program_reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountId` INTEGER NOT NULL,
+                        `streamId` TEXT NOT NULL,
+                        `channelName` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `startEpochSec` INTEGER NOT NULL,
+                        `endEpochSec` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_program_reminders_accountId_streamId_startEpochSec` ON `program_reminders` (`accountId`, `streamId`, `startEpochSec`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_program_reminders_accountId_startEpochSec` ON `program_reminders` (`accountId`, `startEpochSec`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: RahaalDatabase? = null
 
@@ -165,7 +198,7 @@ abstract class RahaalDatabase : RoomDatabase() {
                     RahaalDatabase::class.java,
                     "rahaal_tv.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

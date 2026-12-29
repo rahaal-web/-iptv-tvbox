@@ -371,4 +371,47 @@
     <string name="player_open_external">فتح في مشغل خارجي</string>
     <string name="player_external_short">مشغل خارجي</string>
     <string name="err_no_external_player">لا يوجد مشغل فيديو خارجي مثبت.</string>
+
+    <!-- Batch 4: EPG, Reminders, Catch-up, Unified/Voice Search & Favorite Groups -->
+    <string name="epg_short_label">الدليل</string>
+    <string name="epg_guide_title">دليل البرامج (EPG)</string>
+    <string name="epg_now">الآن</string>
+    <string name="epg_next">التالي</string>
+    <string name="epg_empty">لا يوجد دليل برامج متاح لهذه القناة.</string>
+    <string name="epg_load_failed">تعذر تحميل دليل البرامج.</string>
+    <string name="epg_catchup_badge">إعادة بث</string>
+    <string name="epg_play_catchup">مشاهدة</string>
+
+    <string name="reminder_channel_name">تذكيرات البرامج</string>
+    <string name="reminder_channel_desc">تنبيهات قبل بدء البرامج المحفوظة</string>
+    <string name="reminder_notif_title">يبدأ قريبًا: %1$s</string>
+    <string name="reminder_notif_body">شاهد الآن على قناة %1$s</string>
+    <string name="reminder_add">تذكير بالبرنامج</string>
+    <string name="reminder_remove">إلغاء التذكير</string>
+    <string name="reminder_set_toast">تم ضبط تذكير لـ: %1$s</string>
+    <string name="reminder_removed_toast">تم إلغاء التذكير</string>
+    <string name="reminder_permission_denied">فعّل إذن الإشعارات لاستلام تذكيرات البرامج.</string>
+
+    <string name="unified_search_title">البحث الموحد</string>
+    <string name="unified_search_hint">ابحث في القنوات والأفلام والمسلسلات…</string>
+    <string name="unified_search_empty_prompt">ابحث في كل القنوات والأفلام والمسلسلات</string>
+    <string name="unified_search_arabic_hint">يتجاهل الهمزات والتشكيل تلقائيًا</string>
+    <string name="unified_search_no_results">لا توجد نتائج لـ «%1$s»</string>
+    <string name="search_history_title">سجل البحث</string>
+    <string name="search_history_clear">مسح الكل</string>
+    <string name="search_history_remove">حذف عنصر البحث</string>
+    <string name="voice_search_desc">بحث صوتي</string>
+    <string name="voice_search_prompt">انطق اسم القناة أو الفيلم أو المسلسل</string>
+    <string name="voice_search_unavailable">البحث الصوتي غير متوفر على هذا الجهاز.</string>
+
+    <string name="fav_group_all">كل المفضلة</string>
+    <string name="fav_group_manage">المجموعات</string>
+    <string name="fav_group_assign">مجموعة المفضلة</string>
+    <string name="fav_group_dialog_title">مجموعات المفضلة</string>
+    <string name="fav_group_new_hint">اسم مجموعة جديدة…</string>
+    <string name="fav_group_add">إضافة مجموعة</string>
+    <string name="fav_group_none">بدون مجموعة</string>
+    <string name="fav_group_delete">حذف المجموعة</string>
+    <string name="fav_move_up">نقل لأعلى في المفضلة</string>
+    <string name="fav_move_down">نقل لأسفل في المفضلة</string>
 </resources>

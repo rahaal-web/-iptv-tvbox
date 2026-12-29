@@ -4,17 +4,20 @@ import androidx.room.withTransaction
 import com.example.core.preferences.AppPreferences
 import com.example.core.preferences.StreamFormat
 import com.example.core.security.CredentialCrypto
+import com.example.core.util.normalizeArabicSearch
 import com.example.data.local.AccountEntity
 import com.example.data.local.EpisodeProgressEntity
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
 import com.example.data.local.MovieCategoryEntity
 import com.example.data.local.MovieEntity
+import com.example.data.local.ProgramReminderEntity
 import com.example.data.local.RahaalDatabase
 import com.example.data.local.SeriesCategoryEntity
 import com.example.data.local.SeriesEntity
 import com.example.data.model.AccountProfile
 import com.example.data.model.DecryptedCredentials
+import com.example.data.model.EpgProgram
 import com.example.data.model.EpisodeItem
 import com.example.data.model.IptvError
 import com.example.data.model.IptvResult
@@ -38,6 +41,7 @@ class IptvRepository(
     private val liveDao = database.liveDao()
     private val movieDao = database.movieDao()
     private val seriesDao = database.seriesDao()
+    private val reminderDao = database.reminderDao()
 
     private val sessionCredentials = ConcurrentHashMap<Long, DecryptedCredentials>()
 
@@ -83,28 +87,39 @@ class IptvRepository(
         query: String,
         limit: Int,
         offset: Int,
+        favGroup: String = "",
     ): List<LiveChannelEntity> = withContext(Dispatchers.IO) {
         val q = query.trim()
+        val norm = normalizeArabicSearch(q)
         when {
-            q.isNotEmpty() -> liveDao.getChannelsPageSearch(accountId, q, limit, offset)
+            q.isNotEmpty() -> liveDao.getChannelsPageSearch(accountId, norm.ifEmpty { q }, q, limit, offset)
             categoryId == "__ALL__" -> liveDao.getChannelsPageAll(accountId, limit, offset)
+            categoryId == "__FAVORITES__" && favGroup.isNotBlank() ->
+                liveDao.getChannelsPageFavoritesByGroup(accountId, favGroup, limit, offset)
             categoryId == "__FAVORITES__" -> liveDao.getChannelsPageFavorites(accountId, limit, offset)
             categoryId == "__RECENT__" -> liveDao.getChannelsPageRecent(accountId, limit, offset)
             else -> liveDao.getChannelsPageByCategory(accountId, categoryId, limit, offset)
         }
     }
 
-    suspend fun getLiveChannelCountForFilter(accountId: Long, categoryId: String, query: String): Int =
-        withContext(Dispatchers.IO) {
-            val q = query.trim()
-            when {
-                q.isNotEmpty() -> liveDao.countSearchChannels(accountId, q)
-                categoryId == "__ALL__" -> liveDao.observeChannelCount(accountId).first()
-                categoryId == "__FAVORITES__" -> liveDao.observeFavoriteCount(accountId).first()
-                categoryId == "__RECENT__" -> liveDao.countRecentChannels(accountId)
-                else -> liveDao.countChannelsByCategory(accountId, categoryId)
-            }
+    suspend fun getLiveChannelCountForFilter(
+        accountId: Long,
+        categoryId: String,
+        query: String,
+        favGroup: String = "",
+    ): Int = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        val norm = normalizeArabicSearch(q)
+        when {
+            q.isNotEmpty() -> liveDao.countSearchChannels(accountId, norm.ifEmpty { q }, q)
+            categoryId == "__ALL__" -> liveDao.observeChannelCount(accountId).first()
+            categoryId == "__FAVORITES__" && favGroup.isNotBlank() ->
+                liveDao.countFavoritesByGroup(accountId, favGroup)
+            categoryId == "__FAVORITES__" -> liveDao.observeFavoriteCount(accountId).first()
+            categoryId == "__RECENT__" -> liveDao.countRecentChannels(accountId)
+            else -> liveDao.countChannelsByCategory(accountId, categoryId)
         }
+    }
 
     suspend fun getMovieCategoriesPage(accountId: Long, limit: Int, offset: Int): List<MovieCategoryEntity> =
         withContext(Dispatchers.IO) { movieDao.getCategoriesPage(accountId, limit, offset) }
@@ -117,8 +132,9 @@ class IptvRepository(
         offset: Int,
     ): List<MovieEntity> = withContext(Dispatchers.IO) {
         val q = query.trim()
+        val norm = normalizeArabicSearch(q)
         when {
-            q.isNotEmpty() -> movieDao.getMoviesPageSearch(accountId, q, limit, offset)
+            q.isNotEmpty() -> movieDao.getMoviesPageSearch(accountId, norm.ifEmpty { q }, q, limit, offset)
             categoryId == "__ALL__" -> movieDao.getMoviesPageAll(accountId, limit, offset)
             categoryId == "__FAVORITES__" -> movieDao.getMoviesPageFavorites(accountId, limit, offset)
             categoryId == "__RECENT__" -> movieDao.getMoviesPageRecent(accountId, limit, offset)
@@ -129,8 +145,9 @@ class IptvRepository(
     suspend fun getMovieCountForFilter(accountId: Long, categoryId: String, query: String): Int =
         withContext(Dispatchers.IO) {
             val q = query.trim()
+            val norm = normalizeArabicSearch(q)
             when {
-                q.isNotEmpty() -> movieDao.countSearchMovies(accountId, q)
+                q.isNotEmpty() -> movieDao.countSearchMovies(accountId, norm.ifEmpty { q }, q)
                 categoryId == "__ALL__" -> movieDao.observeMovieCount(accountId).first()
                 categoryId == "__FAVORITES__" -> movieDao.countFavoriteMovies(accountId)
                 categoryId == "__RECENT__" -> movieDao.countRecentMovies(accountId)
@@ -149,8 +166,9 @@ class IptvRepository(
         offset: Int,
     ): List<SeriesEntity> = withContext(Dispatchers.IO) {
         val q = query.trim()
+        val norm = normalizeArabicSearch(q)
         when {
-            q.isNotEmpty() -> seriesDao.getSeriesPageSearch(accountId, q, limit, offset)
+            q.isNotEmpty() -> seriesDao.getSeriesPageSearch(accountId, norm.ifEmpty { q }, q, limit, offset)
             categoryId == "__ALL__" -> seriesDao.getSeriesPageAll(accountId, limit, offset)
             categoryId == "__FAVORITES__" -> seriesDao.getSeriesPageFavorites(accountId, limit, offset)
             categoryId == "__RECENT__" -> seriesDao.getSeriesPageRecent(accountId, limit, offset)
@@ -161,8 +179,9 @@ class IptvRepository(
     suspend fun getSeriesCountForFilter(accountId: Long, categoryId: String, query: String): Int =
         withContext(Dispatchers.IO) {
             val q = query.trim()
+            val norm = normalizeArabicSearch(q)
             when {
-                q.isNotEmpty() -> seriesDao.countSearchSeries(accountId, q)
+                q.isNotEmpty() -> seriesDao.countSearchSeries(accountId, norm.ifEmpty { q }, q)
                 categoryId == "__ALL__" -> seriesDao.observeSeriesCount(accountId).first()
                 categoryId == "__FAVORITES__" -> seriesDao.countFavoriteSeries(accountId)
                 categoryId == "__RECENT__" -> seriesDao.countRecentSeries(accountId)
@@ -418,7 +437,7 @@ class IptvRepository(
         password: String,
         syncStamp: Long,
     ): IptvResult<Int> {
-        val favIds = liveDao.getFavoriteIds(accountId).toHashSet()
+        val favMap = liveDao.getFavoriteMeta(accountId).associateBy { it.streamId }
         val recentMap = liveDao.getRecentEntries(accountId).associate { it.streamId to it.lastWatchedAt }
 
         val res = networkClient.streamXtreamLivePlaylist(
@@ -434,6 +453,7 @@ class IptvRepository(
             onChannels = { chs ->
                 liveDao.insertChannels(
                     chs.map {
+                        val fav = favMap[it.streamId]
                         LiveChannelEntity(
                             accountId = accountId,
                             streamId = it.streamId,
@@ -443,10 +463,14 @@ class IptvRepository(
                             epgChannelId = it.epgChannelId,
                             categoryId = it.categoryId,
                             directStreamUrl = it.directStreamUrl,
-                            isFavorite = favIds.contains(it.streamId),
+                            isFavorite = fav != null,
                             lastWatchedAt = recentMap[it.streamId] ?: 0L,
                             tvArchive = it.tvArchive,
                             syncStamp = syncStamp,
+                            tvArchiveDuration = it.tvArchiveDuration,
+                            favGroup = fav?.favGroup.orEmpty(),
+                            favOrder = fav?.favOrder ?: 0,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -501,6 +525,7 @@ class IptvRepository(
                             resumePositionMs = p?.resumePositionMs ?: 0L,
                             durationMs = p?.durationMs ?: 0L,
                             syncStamp = syncStamp,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -555,6 +580,7 @@ class IptvRepository(
                             isFavorite = favIds.contains(it.seriesId),
                             lastWatchedAt = recentMap[it.seriesId] ?: 0L,
                             syncStamp = syncStamp,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -574,7 +600,7 @@ class IptvRepository(
         m3uUrl: String,
         syncStamp: Long,
     ): IptvResult<Int> {
-        val liveFavIds = liveDao.getFavoriteIds(accountId).toHashSet()
+        val liveFavMap = liveDao.getFavoriteMeta(accountId).associateBy { it.streamId }
         val liveRecent = liveDao.getRecentEntries(accountId).associate { it.streamId to it.lastWatchedAt }
         val movieFavIds = movieDao.getFavoriteIds(accountId).toHashSet()
         val movieProg = movieDao.getProgressEntries(accountId).associateBy { it.streamId }
@@ -592,6 +618,7 @@ class IptvRepository(
             onLiveChannels = { chs ->
                 liveDao.insertChannels(
                     chs.map {
+                        val fav = liveFavMap[it.streamId]
                         LiveChannelEntity(
                             accountId = accountId,
                             streamId = it.streamId,
@@ -601,10 +628,14 @@ class IptvRepository(
                             epgChannelId = it.epgChannelId,
                             categoryId = it.categoryId,
                             directStreamUrl = it.directStreamUrl,
-                            isFavorite = liveFavIds.contains(it.streamId),
+                            isFavorite = fav != null,
                             lastWatchedAt = liveRecent[it.streamId] ?: 0L,
                             tvArchive = it.tvArchive,
                             syncStamp = syncStamp,
+                            tvArchiveDuration = it.tvArchiveDuration,
+                            favGroup = fav?.favGroup.orEmpty(),
+                            favOrder = fav?.favOrder ?: 0,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -634,6 +665,7 @@ class IptvRepository(
                             resumePositionMs = p?.resumePositionMs ?: 0L,
                             durationMs = p?.durationMs ?: 0L,
                             syncStamp = syncStamp,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -663,6 +695,7 @@ class IptvRepository(
                             isFavorite = seriesFavIds.contains(it.seriesId),
                             lastWatchedAt = seriesRecent[it.seriesId] ?: 0L,
                             syncStamp = syncStamp,
+                            searchName = normalizeArabicSearch(it.name),
                         )
                     }
                 )
@@ -796,7 +829,176 @@ class IptvRepository(
 
     // Favorites & Progress
     suspend fun toggleFavorite(accountId: Long, streamId: String, currentFavorite: Boolean) =
-        liveDao.setFavorite(accountId, streamId, !currentFavorite)
+        withContext(Dispatchers.IO) {
+            if (!currentFavorite) {
+                val nextOrder = liveDao.getMaxFavoriteOrder(accountId) + 1
+                liveDao.setFavoriteWithOrder(accountId, streamId, true, nextOrder)
+            } else {
+                liveDao.setFavorite(accountId, streamId, false)
+            }
+        }
+
+    suspend fun setFavoriteGroup(accountId: Long, streamId: String, groupName: String) =
+        withContext(Dispatchers.IO) {
+            val cleaned = groupName.trim()
+            if (cleaned.isNotEmpty()) {
+                preferences.addFavoriteGroup(cleaned)
+            }
+            liveDao.setFavoriteGroup(accountId, streamId, cleaned)
+        }
+
+    suspend fun deleteFavoriteGroup(accountId: Long, groupName: String) =
+        withContext(Dispatchers.IO) {
+            liveDao.clearFavoriteGroup(accountId, groupName)
+            preferences.removeFavoriteGroup(groupName)
+        }
+
+    suspend fun getDistinctFavoriteGroups(accountId: Long): List<String> =
+        withContext(Dispatchers.IO) {
+            val saved = preferences.state.first().favoriteGroups
+            val inDb = liveDao.getDistinctFavoriteGroups(accountId)
+            (saved + inDb).distinct()
+        }
+
+    /**
+     * Moves a favorite channel one step up or down in the user's manual order.
+     * Re-indexes all favorites sequentially so order stays gap-free and deterministic.
+     */
+    suspend fun moveFavoriteChannel(accountId: Long, streamId: String, moveUp: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val ordered = liveDao.getAllFavoritesOrdered(accountId).toMutableList()
+            val idx = ordered.indexOfFirst { it.streamId == streamId }
+            if (idx < 0) return@withContext false
+            val targetIdx = if (moveUp) idx - 1 else idx + 1
+            if (targetIdx !in ordered.indices) return@withContext false
+            val item = ordered.removeAt(idx)
+            ordered.add(targetIdx, item)
+            database.withTransaction {
+                ordered.forEachIndexed { index, ch ->
+                    val newOrder = index + 1
+                    if (ch.favOrder != newOrder) {
+                        liveDao.setFavoriteOrder(accountId, ch.streamId, newOrder)
+                    }
+                }
+            }
+            true
+        }
+
+    /**
+     * Lightweight one-time background backfill for databases upgraded from v4 -> v5
+     * so Arabic-normalized search works immediately without forcing playlist re-sync.
+     */
+    suspend fun ensureSearchNamesBackfilled(accountId: Long) = withContext(Dispatchers.IO) {
+        val batchSize = 400
+        while (true) {
+            val rows = liveDao.getChannelsMissingSearchName(accountId, batchSize)
+            if (rows.isEmpty()) break
+            database.withTransaction {
+                rows.forEach { r ->
+                    liveDao.updateSearchName(accountId, r.streamId, normalizeArabicSearch(r.name).ifEmpty { r.name.lowercase() })
+                }
+            }
+            if (rows.size < batchSize) break
+        }
+        while (true) {
+            val rows = movieDao.getMoviesMissingSearchName(accountId, batchSize)
+            if (rows.isEmpty()) break
+            database.withTransaction {
+                rows.forEach { r ->
+                    movieDao.updateSearchName(accountId, r.streamId, normalizeArabicSearch(r.name).ifEmpty { r.name.lowercase() })
+                }
+            }
+            if (rows.size < batchSize) break
+        }
+        while (true) {
+            val rows = seriesDao.getSeriesMissingSearchName(accountId, batchSize)
+            if (rows.isEmpty()) break
+            database.withTransaction {
+                rows.forEach { r ->
+                    seriesDao.updateSearchName(accountId, r.streamId, normalizeArabicSearch(r.name).ifEmpty { r.name.lowercase() })
+                }
+            }
+            if (rows.size < batchSize) break
+        }
+    }
+
+    // EPG, Catch-up & Reminders
+    suspend fun fetchShortEpg(accountId: Long, streamId: String): List<EpgProgram> =
+        withContext(Dispatchers.IO) {
+            val entity = accountDao.getAccountById(accountId) ?: return@withContext emptyList()
+            if (ProviderType.fromString(entity.providerType) != ProviderType.XTREAM) return@withContext emptyList()
+            val creds = getCredentials(entity) ?: return@withContext emptyList()
+            when (val res = networkClient.fetchShortEpg(entity.serverUrl, creds.username, creds.password, streamId, limit = 4)) {
+                is IptvResult.Success -> res.data
+                is IptvResult.Failure -> emptyList()
+            }
+        }
+
+    suspend fun fetchFullDayEpg(accountId: Long, streamId: String): IptvResult<List<EpgProgram>> =
+        withContext(Dispatchers.IO) {
+            val entity = accountDao.getAccountById(accountId)
+                ?: return@withContext IptvResult.Failure(IptvError.Generic("Account not found"))
+            if (ProviderType.fromString(entity.providerType) != ProviderType.XTREAM) {
+                return@withContext IptvResult.Success(emptyList())
+            }
+            val creds = getCredentials(entity)
+                ?: return@withContext IptvResult.Failure(IptvError.AuthFailed)
+            networkClient.fetchFullDayEpg(entity.serverUrl, creds.username, creds.password, streamId)
+        }
+
+    suspend fun buildCatchupUrl(
+        accountId: Long,
+        channel: LiveChannelEntity,
+        program: EpgProgram,
+        format: StreamFormat,
+    ): String? = withContext(Dispatchers.IO) {
+        if (!channel.tvArchive) return@withContext null
+        val entity = accountDao.getAccountById(accountId) ?: return@withContext null
+        if (ProviderType.fromString(entity.providerType) != ProviderType.XTREAM) return@withContext null
+        val creds = getCredentials(entity) ?: return@withContext null
+        networkClient.buildXtreamCatchupUrl(
+            serverUrl = entity.serverUrl,
+            username = creds.username,
+            password = creds.password,
+            streamId = channel.streamId,
+            startEpochSec = program.startEpochSec,
+            durationMinutes = program.durationMinutes,
+            ext = format.ext,
+        )
+    }
+
+    fun observeUpcomingReminders(accountId: Long): Flow<List<ProgramReminderEntity>> =
+        reminderDao.observeUpcomingReminders(accountId, System.currentTimeMillis() / 1000L)
+
+    suspend fun getRemindersForChannel(accountId: Long, streamId: String): List<ProgramReminderEntity> =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis() / 1000L
+            reminderDao.deleteExpired(now)
+            reminderDao.getRemindersForChannel(accountId, streamId, now)
+        }
+
+    suspend fun addProgramReminder(
+        accountId: Long,
+        channel: LiveChannelEntity,
+        program: EpgProgram,
+    ): ProgramReminderEntity = withContext(Dispatchers.IO) {
+        val existing = reminderDao.findReminder(accountId, channel.streamId, program.startEpochSec)
+        if (existing != null) return@withContext existing
+        val entity = ProgramReminderEntity(
+            accountId = accountId,
+            streamId = channel.streamId,
+            channelName = channel.name,
+            title = program.title,
+            startEpochSec = program.startEpochSec,
+            endEpochSec = program.endEpochSec,
+        )
+        val newId = reminderDao.insert(entity)
+        entity.copy(id = newId)
+    }
+
+    suspend fun removeProgramReminder(reminderId: Long) = withContext(Dispatchers.IO) {
+        reminderDao.deleteById(reminderId)
+    }
 
     suspend fun toggleMovieFavorite(accountId: Long, streamId: String, currentFavorite: Boolean) =
         movieDao.setFavorite(accountId, streamId, !currentFavorite)
@@ -859,6 +1061,7 @@ class IptvRepository(
             seriesDao.clearSeries(accountId)
             seriesDao.clearCategories(accountId)
             seriesDao.clearEpisodeProgress(accountId)
+            reminderDao.clearForAccount(accountId)
             accountDao.deleteById(accountId)
         }
         sessionCredentials.remove(accountId)

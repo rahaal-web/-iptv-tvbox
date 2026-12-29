@@ -20,11 +20,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
@@ -109,6 +113,10 @@ data class QuickMenuTarget(
     val onPlayOrOpen: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onRecallPrevious: (() -> Unit)? = null,
+    val onOpenEpg: (() -> Unit)? = null,
+    val onAssignFavGroup: (() -> Unit)? = null,
+    val onMoveUp: (() -> Unit)? = null,
+    val onMoveDown: (() -> Unit)? = null,
 )
 
 @Composable
@@ -178,6 +186,58 @@ fun QuickActionMenuDialog(
                     },
                     modifier = Modifier.testTag("quick_menu_favorite"),
                 )
+
+                if (target.onOpenEpg != null) {
+                    QuickMenuRow(
+                        icon = Icons.Rounded.EventNote,
+                        label = stringResource(R.string.epg_guide_title),
+                        tint = PurpleGlow,
+                        onClick = {
+                            onDismiss()
+                            target.onOpenEpg.invoke()
+                        },
+                        modifier = Modifier.testTag("quick_menu_epg"),
+                    )
+                }
+
+                if (target.isFavorite && target.onAssignFavGroup != null) {
+                    QuickMenuRow(
+                        icon = Icons.Rounded.Folder,
+                        label = stringResource(R.string.fav_group_assign),
+                        tint = AmberGold,
+                        onClick = {
+                            onDismiss()
+                            target.onAssignFavGroup.invoke()
+                        },
+                        modifier = Modifier.testTag("quick_menu_fav_group"),
+                    )
+                }
+
+                if (target.isFavorite && target.onMoveUp != null) {
+                    QuickMenuRow(
+                        icon = Icons.Rounded.ArrowUpward,
+                        label = stringResource(R.string.fav_move_up),
+                        tint = EmeraldLive,
+                        onClick = {
+                            onDismiss()
+                            target.onMoveUp.invoke()
+                        },
+                        modifier = Modifier.testTag("quick_menu_move_up"),
+                    )
+                }
+
+                if (target.isFavorite && target.onMoveDown != null) {
+                    QuickMenuRow(
+                        icon = Icons.Rounded.ArrowDownward,
+                        label = stringResource(R.string.fav_move_down),
+                        tint = EmeraldLive,
+                        onClick = {
+                            onDismiss()
+                            target.onMoveDown.invoke()
+                        },
+                        modifier = Modifier.testTag("quick_menu_move_down"),
+                    )
+                }
 
                 if (target.canRecallPrevious && target.onRecallPrevious != null) {
                     QuickMenuRow(

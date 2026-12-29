@@ -62,6 +62,7 @@ data class ParsedChannel(
     val categoryId: String,
     val directStreamUrl: String,
     val tvArchive: Boolean,
+    val tvArchiveDuration: Int = 0,
 )
 
 data class ParsedMovie(
@@ -173,3 +174,44 @@ data class DecryptedCredentials(
     val password: String,
     val m3uUrl: String,
 )
+
+data class EpgProgram(
+    val title: String,
+    val description: String,
+    val startEpochSec: Long,
+    val endEpochSec: Long,
+    val hasArchive: Boolean = false,
+) {
+    val durationMinutes: Int
+        get() = (((endEpochSec - startEpochSec) / 60L).toInt()).coerceAtLeast(1)
+
+    fun isNow(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        nowEpochSec in startEpochSec until endEpochSec
+
+    fun isPast(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        endEpochSec in 1L..nowEpochSec
+
+    fun isUpcoming(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        startEpochSec > nowEpochSec
+
+    fun progressFraction(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Float {
+        val span = (endEpochSec - startEpochSec).coerceAtLeast(1L)
+        return ((nowEpochSec - startEpochSec).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun canCatchup(
+        archiveSupported: Boolean,
+        archiveDurationDays: Int,
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+    ): Boolean {
+        if (!archiveSupported) return false
+        if (!isPast(nowEpochSec)) return false
+        if (startEpochSec <= 0L) return false
+        if (archiveDurationDays > 0) {
+            val cutoff = nowEpochSec - archiveDurationDays.toLong() * 86_400L
+            if (startEpochSec < cutoff) return false
+        }
+        return true
+    }
+}
+

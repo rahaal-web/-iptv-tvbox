@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
@@ -116,8 +117,11 @@ import com.example.core.preferences.StreamFormat
 import com.example.core.preferences.SubtitleSize
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
+import com.example.data.model.EpgProgram
 import com.example.data.repository.IptvRepository
+import com.example.ui.components.EpgGuideDialog
 import com.example.ui.components.LiveBadge
+import com.example.ui.components.formatEpgTime
 import com.example.ui.main.CAT_ALL
 import com.example.ui.main.CAT_FAVORITES
 import com.example.ui.main.CAT_RECENT
@@ -158,6 +162,7 @@ fun LivePlayerScreen(
     decoderMode: DecoderMode = DecoderMode.AUTO,
     subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
     onSubtitleSizeChange: (SubtitleSize) -> Unit = {},
+    onPlayCatchup: ((channelName: String, programTitle: String, url: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -186,6 +191,8 @@ fun LivePlayerScreen(
     var showChannelDrawer by remember { mutableStateOf(false) }
     var showCategoriesDrawer by remember { mutableStateOf(false) }
     var showSettingsPanel by remember { mutableStateOf(false) }
+    var showEpgDialog by remember { mutableStateOf(false) }
+    var shortEpg by remember { mutableStateOf<List<EpgProgram>>(emptyList()) }
     var isRootFocused by remember { mutableStateOf(true) }
     var activePanelTab by remember { mutableStateOf(PlayerPanelTab.QUALITY) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -237,6 +244,14 @@ fun LivePlayerScreen(
         val savedPrev = repository.preferences.state.first().previousLiveChannelId
         if (savedPrev.isNotBlank() && savedPrev != currentChannel.streamId) {
             previousChannelId = savedPrev
+        }
+    }
+
+    // Fetch short Now/Next EPG lazily on IO; hidden automatically if server provides none
+    LaunchedEffect(accountId, currentChannel.streamId) {
+        shortEpg = emptyList()
+        if (currentChannel.directStreamUrl.isBlank()) {
+            shortEpg = repository.fetchShortEpg(accountId, currentChannel.streamId)
         }
     }
 
@@ -970,6 +985,42 @@ fun LivePlayerScreen(
                                 PlayerBadgePill(text = stringResource(R.string.player_sleep_left, sleepRemainingMin))
                             }
                         }
+                        if (shortEpg.isNotEmpty()) {
+                            val nowProg = shortEpg.firstOrNull()
+                            val nextProg = shortEpg.getOrNull(1)
+                            if (nowProg != null) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "${stringResource(R.string.epg_now)}: ${nowProg.title} (${formatEpgTime(nowProg.startEpochSec)}–${formatEpgTime(nowProg.endEpochSec)})",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = PureWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(2.5.dp)
+                                        .background(PureWhite.copy(alpha = 0.22f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(nowProg.progressFraction())
+                                            .height(2.5.dp)
+                                            .background(ElectricPurple),
+                                    )
+                                }
+                            }
+                            if (nextProg != null) {
+                                Text(
+                                    text = "${stringResource(R.string.epg_next)}: ${nextProg.title} (${formatEpgTime(nextProg.startEpochSec)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                     PlayerGlassIconButton(
                         icon = if (currentChannel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -1135,6 +1186,17 @@ fun LivePlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (currentChannel.directStreamUrl.isBlank()) {
+                                PlayerControlChip(
+                                    icon = Icons.Rounded.EventNote,
+                                    label = stringResource(R.string.epg_short_label),
+                                    onClick = {
+                                        showChannelDrawer = false
+                                        showCategoriesDrawer = false
+                                        showSettingsPanel = false
+                                        showEpgDialog = true
+                                    },
+                                    modifier = Modifier.testTag("player_epg_button"),
+                                )
                                 PlayerControlChip(
                                     icon = Icons.Rounded.Refresh,
                                     label = activeFormat.ext.uppercase(),
@@ -1493,6 +1555,16 @@ fun LivePlayerScreen(
                     }
                 }
             }
+        }
+        if (showEpgDialog) {
+            EpgGuideDialog(
+                accountId = accountId,
+                channel = currentChannel,
+                streamFormat = activeFormat,
+                repository = repository,
+                onPlayCatchup = onPlayCatchup,
+                onDismiss = { showEpgDialog = false },
+            )
         }
     }
 }

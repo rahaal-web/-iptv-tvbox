@@ -29,7 +29,9 @@ import com.example.core.preferences.ColorButtonAction
 import com.example.data.local.LiveChannelEntity
 import com.example.data.local.MovieEntity
 import com.example.data.local.SeriesEntity
+import com.example.ui.components.EpgGuideDialog
 import com.example.ui.components.ExitConfirmDialog
+import com.example.ui.components.FavoriteGroupDialog
 import com.example.ui.components.QuickActionMenuDialog
 import com.example.ui.components.QuickMenuTarget
 import com.example.ui.components.RahaalAtmosphereBackground
@@ -47,6 +49,7 @@ fun MainShellScreen(
     onOpenSeries: (SeriesEntity) -> Unit,
     onManageAccounts: () -> Unit,
     onSignedOut: () -> Unit,
+    onPlayCatchup: ((channelName: String, programTitle: String, url: String) -> Unit)? = null,
 ) {
     val prefs by viewModel.prefsState.collectAsStateWithLifecycle()
     val selectedDest by viewModel.selectedDestination.collectAsStateWithLifecycle()
@@ -83,12 +86,22 @@ fun MainShellScreen(
     val lastFocusedSeriesId by viewModel.lastFocusedSeriesId.collectAsStateWithLifecycle()
 
     val refreshState by viewModel.refreshState.collectAsStateWithLifecycle()
+    val favoriteGroups by viewModel.favoriteGroups.collectAsStateWithLifecycle()
+    val activeFavGroup by viewModel.activeFavGroup.collectAsStateWithLifecycle()
+    val unifiedSearchQuery by viewModel.unifiedSearchQuery.collectAsStateWithLifecycle()
+    val unifiedChannels by viewModel.unifiedChannels.collectAsStateWithLifecycle()
+    val unifiedMovies by viewModel.unifiedMovies.collectAsStateWithLifecycle()
+    val unifiedSeries by viewModel.unifiedSeries.collectAsStateWithLifecycle()
+    val unifiedSearching by viewModel.unifiedSearching.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var quickMenuTarget by remember { mutableStateOf<QuickMenuTarget?>(null) }
+    var epgDialogChannel by remember { mutableStateOf<LiveChannelEntity?>(null) }
+    var favGroupDialogChannel by remember { mutableStateOf<LiveChannelEntity?>(null) }
+    var showManageFavGroupsDialog by remember { mutableStateOf(false) }
     var showRemoteGuide by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var autoOpenLiveKeyboard by remember { mutableStateOf(false) }
@@ -101,9 +114,7 @@ fun MainShellScreen(
                 viewModel.selectDestination(MainDestination.FAVORITES)
             }
             ColorButtonAction.SEARCH -> {
-                viewModel.selectDestination(MainDestination.LIVE_TV)
-                viewModel.requestOpenSearchOnNextFrame = true
-                autoOpenLiveKeyboard = true
+                viewModel.selectDestination(MainDestination.SEARCH)
             }
             ColorButtonAction.LAST_CHANNEL -> {
                 scope.launch {
@@ -123,6 +134,9 @@ fun MainShellScreen(
     BackHandler {
         when {
             quickMenuTarget != null -> quickMenuTarget = null
+            epgDialogChannel != null -> epgDialogChannel = null
+            favGroupDialogChannel != null -> favGroupDialogChannel = null
+            showManageFavGroupsDialog -> showManageFavGroupsDialog = false
             showRemoteGuide -> showRemoteGuide = false
             showExitConfirm -> showExitConfirm = false
             selectedDest == MainDestination.DIAGNOSTICS -> viewModel.selectDestination(MainDestination.SETTINGS)
@@ -160,7 +174,12 @@ fun MainShellScreen(
                     .onPreviewKeyEvent { keyEvent ->
                         val native = keyEvent.nativeKeyEvent
                         if (native.action != AndroidKeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                        val anyDialogOpen = quickMenuTarget != null || showRemoteGuide || showExitConfirm
+                        val anyDialogOpen = quickMenuTarget != null ||
+                            epgDialogChannel != null ||
+                            favGroupDialogChannel != null ||
+                            showManageFavGroupsDialog ||
+                            showRemoteGuide ||
+                            showExitConfirm
                         if (anyDialogOpen) return@onPreviewKeyEvent false
                         when (native.keyCode) {
                             AndroidKeyEvent.KEYCODE_MENU,
@@ -290,9 +309,16 @@ fun MainShellScreen(
                         onToggleFavorite = viewModel::toggleFavorite,
                         onLongPressChannel = { ch ->
                             val prevId = viewModel.prefsState.value.previousLiveChannelId
+                            val inFavorites = selectedDest == MainDestination.FAVORITES || selectedCategoryId == CAT_FAVORITES
                             quickMenuTarget = QuickMenuTarget(
                                 title = ch.name,
-                                subtitle = if (ch.num > 0) "#${ch.num}" else "",
+                                subtitle = buildString {
+                                    if (ch.num > 0) append("#${ch.num}")
+                                    if (ch.favGroup.isNotBlank()) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append(ch.favGroup)
+                                    }
+                                },
                                 isFavorite = ch.isFavorite,
                                 canRecallPrevious = prevId.isNotBlank() && prevId != ch.streamId,
                                 onPlayOrOpen = {
@@ -305,6 +331,10 @@ fun MainShellScreen(
                                         viewModel.getRecallChannel()?.let { onPlayChannel(it, emptyList()) }
                                     }
                                 },
+                                onOpenEpg = if (ch.directStreamUrl.isBlank()) ({ epgDialogChannel = ch }) else null,
+                                onAssignFavGroup = { favGroupDialogChannel = ch },
+                                onMoveUp = if (inFavorites && activeFavGroup.isBlank()) ({ viewModel.moveFavoriteChannel(ch, moveUp = true) }) else null,
+                                onMoveDown = if (inFavorites && activeFavGroup.isBlank()) ({ viewModel.moveFavoriteChannel(ch, moveUp = false) }) else null,
                             )
                         },
                         languageCode = prefs.languageCode,
@@ -313,6 +343,32 @@ fun MainShellScreen(
                             autoOpenLiveKeyboard = false
                             viewModel.requestOpenSearchOnNextFrame = false
                         },
+                        favoriteGroups = favoriteGroups,
+                        activeFavGroup = activeFavGroup,
+                        onSelectFavGroup = viewModel::selectFavoriteGroup,
+                        onOpenManageFavGroups = { showManageFavGroupsDialog = true },
+                    )
+                    MainDestination.SEARCH -> UnifiedSearchScreen(
+                        query = unifiedSearchQuery,
+                        searchHistory = prefs.searchHistory,
+                        channels = unifiedChannels,
+                        movies = unifiedMovies,
+                        series = unifiedSeries,
+                        isLoading = unifiedSearching,
+                        showLogos = prefs.showLogos,
+                        lowEndMode = prefs.lowEndMode,
+                        languageCode = prefs.languageCode,
+                        onQueryChange = viewModel::updateUnifiedSearchQuery,
+                        onSubmitQuery = viewModel::submitUnifiedSearch,
+                        onRemoveHistory = viewModel::removeSearchHistoryItem,
+                        onClearHistory = viewModel::clearSearchHistory,
+                        onPlayChannel = { ch ->
+                            viewModel.rememberFocusedChannel(ch.streamId)
+                            onPlayChannel(ch, emptyList())
+                        },
+                        onOpenMovie = onOpenMovie,
+                        onOpenSeries = onOpenSeries,
+                        onBack = { viewModel.selectDestination(MainDestination.HOME) },
                     )
                     MainDestination.MOVIES -> MoviesScreen(
                         categories = movieCatPage.items,
@@ -426,6 +482,41 @@ fun MainShellScreen(
                     QuickActionMenuDialog(
                         target = target,
                         onDismiss = { quickMenuTarget = null },
+                    )
+                }
+
+                epgDialogChannel?.let { ch ->
+                    EpgGuideDialog(
+                        accountId = viewModel.activeAccountId.value,
+                        channel = ch,
+                        streamFormat = prefs.streamFormat,
+                        repository = viewModel.repository,
+                        onPlayCatchup = onPlayCatchup,
+                        onDismiss = { epgDialogChannel = null },
+                    )
+                }
+
+                favGroupDialogChannel?.let { ch ->
+                    FavoriteGroupDialog(
+                        channelName = ch.name,
+                        currentGroup = ch.favGroup,
+                        groups = favoriteGroups,
+                        onSelectGroup = { grp -> viewModel.assignChannelToFavoriteGroup(ch, grp) },
+                        onCreateGroup = viewModel::createFavoriteGroup,
+                        onDeleteGroup = viewModel::deleteFavoriteGroup,
+                        onDismiss = { favGroupDialogChannel = null },
+                    )
+                }
+
+                if (showManageFavGroupsDialog) {
+                    FavoriteGroupDialog(
+                        channelName = "",
+                        currentGroup = activeFavGroup,
+                        groups = favoriteGroups,
+                        onSelectGroup = { grp -> viewModel.selectFavoriteGroup(grp) },
+                        onCreateGroup = viewModel::createFavoriteGroup,
+                        onDeleteGroup = viewModel::deleteFavoriteGroup,
+                        onDismiss = { showManageFavGroupsDialog = false },
                     )
                 }
 

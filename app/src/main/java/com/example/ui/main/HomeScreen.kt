@@ -159,13 +159,13 @@ fun HomeScreen(
                 ) {
                     var searchFocused by remember { mutableStateOf(false) }
                     IconButton(
-                        onClick = { onNavigate(MainDestination.LIVE_TV) },
+                        onClick = { onNavigate(MainDestination.SEARCH) },
                         modifier = Modifier
                             .onFocusChanged { searchFocused = it.isFocused }
                             .remoteFocus(focused = searchFocused, shape = RoundedCornerShape(12.dp))
                             .testTag("home_search_button"),
                     ) {
-                        Icon(Icons.Rounded.Search, stringResource(R.string.search_channels_hint), tint = TextPrimary)
+                        Icon(Icons.Rounded.Search, stringResource(R.string.unified_search_title), tint = TextPrimary)
                     }
                     var refreshFocused by remember { mutableStateOf(false) }
                     IconButton(

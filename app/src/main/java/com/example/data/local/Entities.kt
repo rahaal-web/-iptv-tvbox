@@ -48,6 +48,9 @@ data class LiveCategoryEntity(
         Index(value = ["accountId", "num"]),
         Index(value = ["accountId", "name"]),
         Index(value = ["accountId", "categoryId", "num"]),
+        Index(value = ["accountId", "searchName"]),
+        Index(value = ["accountId", "isFavorite", "favOrder"]),
+        Index(value = ["accountId", "isFavorite", "favGroup"]),
     ]
 )
 data class LiveChannelEntity(
@@ -63,6 +66,10 @@ data class LiveChannelEntity(
     val lastWatchedAt: Long = 0L,
     val tvArchive: Boolean = false,
     val syncStamp: Long = 0L,
+    val tvArchiveDuration: Int = 0,
+    val favGroup: String = "",
+    val favOrder: Int = 0,
+    val searchName: String = "",
 )
 
 @Entity(
@@ -90,6 +97,7 @@ data class MovieCategoryEntity(
         Index(value = ["accountId", "name"]),
         Index(value = ["accountId", "num"]),
         Index(value = ["accountId", "addedAt"]),
+        Index(value = ["accountId", "searchName"]),
     ]
 )
 data class MovieEntity(
@@ -108,6 +116,7 @@ data class MovieEntity(
     val resumePositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val syncStamp: Long = 0L,
+    val searchName: String = "",
 )
 
 @Entity(
@@ -135,6 +144,7 @@ data class SeriesCategoryEntity(
         Index(value = ["accountId", "name"]),
         Index(value = ["accountId", "num"]),
         Index(value = ["accountId", "lastModified"]),
+        Index(value = ["accountId", "searchName"]),
     ]
 )
 data class SeriesEntity(
@@ -154,6 +164,7 @@ data class SeriesEntity(
     val isFavorite: Boolean = false,
     val lastWatchedAt: Long = 0L,
     val syncStamp: Long = 0L,
+    val searchName: String = "",
 )
 
 @Entity(
@@ -178,3 +189,21 @@ data class EpisodeProgressEntity(
     val durationMs: Long,
     val lastWatchedAt: Long,
 )
+
+@Entity(
+    tableName = "program_reminders",
+    indices = [
+        Index(value = ["accountId", "streamId", "startEpochSec"], unique = true),
+        Index(value = ["accountId", "startEpochSec"]),
+    ]
+)
+data class ProgramReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long,
+    val streamId: String,
+    val channelName: String,
+    val title: String,
+    val startEpochSec: Long,
+    val endEpochSec: Long,
+)
+

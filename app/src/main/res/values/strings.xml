@@ -371,4 +371,47 @@
     <string name="player_open_external">Open in External Player</string>
     <string name="player_external_short">External</string>
     <string name="err_no_external_player">No external video player app found.</string>
+
+    <!-- Batch 4: EPG, Reminders, Catch-up, Unified/Voice Search & Favorite Groups -->
+    <string name="epg_short_label">EPG</string>
+    <string name="epg_guide_title">Program Guide (EPG)</string>
+    <string name="epg_now">Now</string>
+    <string name="epg_next">Next</string>
+    <string name="epg_empty">No program guide available for this channel.</string>
+    <string name="epg_load_failed">Could not load program guide.</string>
+    <string name="epg_catchup_badge">Catch-up</string>
+    <string name="epg_play_catchup">Watch</string>
+
+    <string name="reminder_channel_name">Program Reminders</string>
+    <string name="reminder_channel_desc">Alerts before your saved TV programs start</string>
+    <string name="reminder_notif_title">Starting soon: %1$s</string>
+    <string name="reminder_notif_body">Watch now on %1$s</string>
+    <string name="reminder_add">Remind me</string>
+    <string name="reminder_remove">Remove reminder</string>
+    <string name="reminder_set_toast">Reminder set for: %1$s</string>
+    <string name="reminder_removed_toast">Reminder removed</string>
+    <string name="reminder_permission_denied">Enable notifications to receive program reminders.</string>
+
+    <string name="unified_search_title">Unified Search</string>
+    <string name="unified_search_hint">Search channels, movies &amp; series…</string>
+    <string name="unified_search_empty_prompt">Search across Live TV, Movies &amp; Series</string>
+    <string name="unified_search_arabic_hint">Ignores Arabic hamzas &amp; diacritics automatically</string>
+    <string name="unified_search_no_results">No results found for “%1$s”</string>
+    <string name="search_history_title">Recent Searches</string>
+    <string name="search_history_clear">Clear All</string>
+    <string name="search_history_remove">Remove search item</string>
+    <string name="voice_search_desc">Voice search</string>
+    <string name="voice_search_prompt">Speak channel, movie, or series name</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device.</string>
+
+    <string name="fav_group_all">All Favorites</string>
+    <string name="fav_group_manage">Groups</string>
+    <string name="fav_group_assign">Favorite Group</string>
+    <string name="fav_group_dialog_title">Favorite Groups</string>
+    <string name="fav_group_new_hint">New group name…</string>
+    <string name="fav_group_add">Add group</string>
+    <string name="fav_group_none">Ungrouped</string>
+    <string name="fav_group_delete">Delete group</string>
+    <string name="fav_move_up">Move Up in Favorites</string>
+    <string name="fav_move_down">Move Down in Favorites</string>
 </resources>

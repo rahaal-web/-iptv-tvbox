@@ -221,6 +221,15 @@ private fun RahaalRootApp(
                     cachedAccountId = -1L
                     rootScreen = RootScreen.Login(fromMain = false)
                 },
+                onPlayCatchup = { channelName, programTitle, url ->
+                    if (effectiveAccountId > 0L) {
+                        rootScreen = RootScreen.VodPlayer(
+                            accountId = effectiveAccountId,
+                            target = VodPlaybackTarget.Catchup(channelName, programTitle, url),
+                            returnTo = RootScreen.Main,
+                        )
+                    }
+                },
             )
         }
 
@@ -240,6 +249,13 @@ private fun RahaalRootApp(
                 decoderMode = decoderMode,
                 subtitleSize = subtitleSize,
                 onSubtitleSizeChange = mainViewModel::setSubtitleSize,
+                onPlayCatchup = { channelName, programTitle, url ->
+                    rootScreen = RootScreen.VodPlayer(
+                        accountId = screen.accountId,
+                        target = VodPlaybackTarget.Catchup(channelName, programTitle, url),
+                        returnTo = screen,
+                    )
+                },
             )
         }
 

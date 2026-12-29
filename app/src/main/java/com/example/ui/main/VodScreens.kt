@@ -1,5 +1,9 @@
 package com.example.ui.main
 
+import android.app.Activity
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -45,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +62,7 @@ import com.example.data.local.MovieEntity
 import com.example.data.local.SeriesCategoryEntity
 import com.example.data.local.SeriesEntity
 import com.example.ui.components.OnScreenKeyboardDialog
+import com.example.ui.components.launchVoiceSearch
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.ElectricPurple
@@ -278,7 +285,23 @@ private fun VodBrowserLayout(
     onLongPress: (TvVodTileItem) -> Unit = onToggleFavorite,
     languageCode: String = "en",
 ) {
+    val context = LocalContext.current
     var showSearchKeyboard by remember { mutableStateOf(false) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                onSearchChange(spoken)
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isSplitLayout = maxWidth >= 560.dp || isTv
@@ -357,6 +380,16 @@ private fun VodBrowserLayout(
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PurpleGlow) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                var voiceFocused by remember { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { launchVoiceSearch(voiceLauncher, context, languageCode) },
+                                    modifier = Modifier
+                                        .onFocusChanged { voiceFocused = it.isFocused }
+                                        .remoteFocus(voiceFocused, RoundedCornerShape(10.dp))
+                                        .testTag("vod_voice_search_button"),
+                                ) {
+                                    Icon(Icons.Rounded.Mic, stringResource(R.string.voice_search_desc), tint = PurpleGlow)
+                                }
                                 var kbFocused by remember { mutableStateOf(false) }
                                 IconButton(
                                     onClick = { showSearchKeyboard = true },
@@ -429,6 +462,16 @@ private fun VodBrowserLayout(
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PurpleGlow) },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            var voiceFocused by remember { mutableStateOf(false) }
+                            IconButton(
+                                onClick = { launchVoiceSearch(voiceLauncher, context, languageCode) },
+                                modifier = Modifier
+                                    .onFocusChanged { voiceFocused = it.isFocused }
+                                    .remoteFocus(voiceFocused, RoundedCornerShape(10.dp))
+                                    .testTag("vod_voice_search_button"),
+                            ) {
+                                Icon(Icons.Rounded.Mic, stringResource(R.string.voice_search_desc), tint = PurpleGlow)
+                            }
                             var kbFocused by remember { mutableStateOf(false) }
                             IconButton(
                                 onClick = { showSearchKeyboard = true },

@@ -153,6 +153,12 @@ sealed interface VodPlaybackTarget {
         val title: String,
         val trailerUrl: String,
     ) : VodPlaybackTarget
+
+    data class Catchup(
+        val channelName: String,
+        val programTitle: String,
+        val catchupUrl: String,
+    ) : VodPlaybackTarget
 }
 
 @OptIn(UnstableApi::class)
@@ -257,7 +263,8 @@ fun VodPlayerScreen(
                         durationMs = dur,
                     )
                 }
-                is VodPlaybackTarget.Trailer -> Unit
+                is VodPlaybackTarget.Trailer,
+                is VodPlaybackTarget.Catchup -> Unit
             }
         }
     }
@@ -295,6 +302,7 @@ fun VodPlayerScreen(
             is VodPlaybackTarget.Movie -> repository.buildMoviePlaybackUrl(accountId, t.movie, t.containerExt)
             is VodPlaybackTarget.Episode -> repository.buildEpisodePlaybackUrl(accountId, t.episode.episodeId, t.episode.containerExtension)
             is VodPlaybackTarget.Trailer -> t.trailerUrl
+            is VodPlaybackTarget.Catchup -> t.catchupUrl
         }
         streamUrl = resolved
         if (resolved.isNullOrBlank()) {
@@ -304,7 +312,8 @@ fun VodPlayerScreen(
             val startPos = when (val t = target) {
                 is VodPlaybackTarget.Movie -> t.startPositionMs
                 is VodPlaybackTarget.Episode -> t.startPositionMs
-                is VodPlaybackTarget.Trailer -> 0L
+                is VodPlaybackTarget.Trailer,
+                is VodPlaybackTarget.Catchup -> 0L
             }
             exoPlayer.setMediaItem(MediaItem.fromUri(resolved))
             exoPlayer.prepare()
@@ -487,11 +496,13 @@ fun VodPlayerScreen(
         is VodPlaybackTarget.Movie -> t.movie.name
         is VodPlaybackTarget.Episode -> "${t.series.name} · S${t.episode.seasonNumber} E${t.episode.episodeNumber}"
         is VodPlaybackTarget.Trailer -> t.title
+        is VodPlaybackTarget.Catchup -> t.programTitle
     }
     val subtitle = when (val t = target) {
         is VodPlaybackTarget.Movie -> t.containerExt.uppercase()
         is VodPlaybackTarget.Episode -> t.episode.title
         is VodPlaybackTarget.Trailer -> stringResource(R.string.label_trailer)
+        is VodPlaybackTarget.Catchup -> "${t.channelName} · ${stringResource(R.string.epg_catchup_badge)}"
     }
 
     val bufferedFraction = if (durationMs > 0L) {
@@ -1104,7 +1115,7 @@ fun VodPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (target !is VodPlaybackTarget.Trailer) {
+                            if (target is VodPlaybackTarget.Movie || target is VodPlaybackTarget.Episode) {
                                 PlayerControlChip(
                                     icon = Icons.Rounded.SkipNext,
                                     label = stringResource(R.string.player_skip_intro, skipIntroSeconds),

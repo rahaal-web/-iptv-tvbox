@@ -1,9 +1,15 @@
 package com.example.ui.main
 
+import android.app.Activity
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,12 +23,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TvOff
@@ -44,9 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.recyclerview.widget.RecyclerView
@@ -54,8 +67,11 @@ import com.example.R
 import com.example.data.local.LiveCategoryEntity
 import com.example.data.local.LiveChannelEntity
 import com.example.ui.components.OnScreenKeyboardDialog
+import com.example.ui.components.launchVoiceSearch
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CardSurfaceHigh
 import com.example.ui.theme.ElectricPurple
 import com.example.ui.theme.LocalLowEndMode
 import com.example.ui.theme.NeonMagenta
@@ -93,8 +109,28 @@ fun LiveTvScreen(
     languageCode: String = "en",
     autoOpenKeyboard: Boolean = false,
     onKeyboardAutoOpened: () -> Unit = {},
+    favoriteGroups: List<String> = emptyList(),
+    activeFavGroup: String = "",
+    onSelectFavGroup: (String) -> Unit = {},
+    onOpenManageFavGroups: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     var showSearchKeyboard by remember { mutableStateOf(false) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                onSearchChange(spoken)
+            }
+        }
+    }
 
     LaunchedEffect(autoOpenKeyboard) {
         if (autoOpenKeyboard) {
@@ -193,6 +229,20 @@ fun LiveTvScreen(
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                var voiceFocused by remember { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { launchVoiceSearch(voiceLauncher, context, languageCode) },
+                                    modifier = Modifier
+                                        .onFocusChanged { voiceFocused = it.isFocused }
+                                        .remoteFocus(voiceFocused, RoundedCornerShape(10.dp))
+                                        .testTag("live_voice_search_button"),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Mic,
+                                        contentDescription = stringResource(R.string.voice_search_desc),
+                                        tint = PurpleGlow,
+                                    )
+                                }
                                 var kbFocused by remember { mutableStateOf(false) }
                                 IconButton(
                                     onClick = { showSearchKeyboard = true },
@@ -279,6 +329,20 @@ fun LiveTvScreen(
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = PurpleGlow) },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            var voiceFocused by remember { mutableStateOf(false) }
+                            IconButton(
+                                onClick = { launchVoiceSearch(voiceLauncher, context, languageCode) },
+                                modifier = Modifier
+                                    .onFocusChanged { voiceFocused = it.isFocused }
+                                    .remoteFocus(voiceFocused, RoundedCornerShape(10.dp))
+                                    .testTag("live_voice_search_button"),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Mic,
+                                    contentDescription = stringResource(R.string.voice_search_desc),
+                                    tint = PurpleGlow,
+                                )
+                            }
                             var kbFocused by remember { mutableStateOf(false) }
                             IconButton(
                                 onClick = { showSearchKeyboard = true },
@@ -319,6 +383,52 @@ fun LiveTvScreen(
                         .fillMaxWidth()
                         .testTag("live_search_input"),
                 )
+            }
+
+            if (selectedCategoryId == CAT_FAVORITES && searchQuery.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FavGroupFilterChip(
+                        label = stringResource(R.string.fav_group_all),
+                        selected = activeFavGroup.isBlank(),
+                        onClick = { onSelectFavGroup("") },
+                    )
+                    favoriteGroups.forEach { grp ->
+                        FavGroupFilterChip(
+                            label = grp,
+                            selected = activeFavGroup == grp,
+                            onClick = { onSelectFavGroup(grp) },
+                        )
+                    }
+                    Surface(
+                        color = CardSurfaceHigh,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, BorderSubtle, RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenManageFavGroups)
+                            .testTag("fav_manage_groups_chip"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = stringResource(R.string.fav_group_manage),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                            )
+                        }
+                    }
+                }
             }
 
             val gridBlock: @Composable (Modifier) -> Unit = { mod ->
@@ -480,3 +590,45 @@ fun LiveTvScreen(
         }
     }
 }
+
+@Composable
+private fun FavGroupFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        color = if (selected) ElectricPurple else CardSurface,
+        shape = shape,
+        modifier = Modifier
+            .height(40.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .remoteFocus(focused, shape, 1.dp, if (selected) PurpleGlow else BorderSubtle)
+            .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = if (selected) TextPrimary else AmberGold,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = TextPrimary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+

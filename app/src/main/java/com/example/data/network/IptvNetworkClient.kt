@@ -1,7 +1,9 @@
 package com.example.data.network
 
+import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
+import com.example.data.model.EpgProgram
 import com.example.data.model.EpisodeItem
 import com.example.data.model.IptvError
 import com.example.data.model.IptvResult
@@ -24,6 +26,10 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
@@ -193,6 +199,7 @@ class IptvNetworkClient {
                         var epgId = ""
                         var categoryId = "0"
                         var tvArchive = false
+                        var tvArchiveDuration = 0
 
                         jr.beginObject()
                         while (jr.hasNext()) {
@@ -204,6 +211,7 @@ class IptvNetworkClient {
                                 "epg_channel_id" -> epgId = cleanNull(jr.nextStringOrEmpty())
                                 "category_id" -> categoryId = cleanNull(jr.nextStringOrEmpty()).ifBlank { "0" }
                                 "tv_archive" -> tvArchive = jr.nextStringOrEmpty() == "1"
+                                "tv_archive_duration" -> tvArchiveDuration = jr.nextStringOrEmpty().toIntOrNull() ?: 0
                                 else -> jr.skipValue()
                             }
                         }
@@ -226,6 +234,7 @@ class IptvNetworkClient {
                                     categoryId = categoryId,
                                     directStreamUrl = "",
                                     tvArchive = tvArchive,
+                                    tvArchiveDuration = tvArchiveDuration,
                                 )
                             )
                             if (batch.size >= batchSize) {
@@ -624,6 +633,141 @@ class IptvNetworkClient {
     ): String = buildSegmentUrl(
         serverUrl, "series", username, password, episodeId, containerExt.ifBlank { "mp4" }
     )
+
+    fun buildXtreamCatchupUrl(
+        serverUrl: String,
+        username: String,
+        password: String,
+        streamId: String,
+        startEpochSec: Long,
+        durationMinutes: Int,
+        ext: String = "ts",
+    ): String {
+        val base = normalizeBaseUrl(serverUrl)
+        val safeDuration = durationMinutes.coerceIn(1, 360)
+        val formatter = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US)
+        val startFormatted = formatter.format(Date(startEpochSec * 1000L))
+        val safeExt = ext.ifBlank { "ts" }
+        val built = base.toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addPathSegment("timeshift")
+            ?.addPathSegment(username.trim())
+            ?.addPathSegment(password)
+            ?.addPathSegment(safeDuration.toString())
+            ?.addPathSegment(startFormatted)
+            ?.addPathSegment("$streamId.$safeExt")
+            ?.build()
+        return built?.toString()
+            ?: "$base/timeshift/$username/$password/$safeDuration/$startFormatted/$streamId.$safeExt"
+    }
+
+    suspend fun fetchShortEpg(
+        serverUrl: String,
+        username: String,
+        password: String,
+        streamId: String,
+        limit: Int = 4,
+    ): IptvResult<List<EpgProgram>> = withContext(Dispatchers.IO) {
+        val url = apiUrl(
+            serverUrl = serverUrl,
+            username = username,
+            password = password,
+            action = "get_short_epg",
+            extraParams = mapOf("stream_id" to streamId, "limit" to limit.toString()),
+        ) ?: return@withContext IptvResult.Failure(IptvError.ServerUrlInvalid)
+        when (val res = executeString(url)) {
+            is IptvResult.Failure -> res
+            is IptvResult.Success -> IptvResult.Success(parseEpgListings(res.data, onlyShort = true))
+        }
+    }
+
+    suspend fun fetchFullDayEpg(
+        serverUrl: String,
+        username: String,
+        password: String,
+        streamId: String,
+    ): IptvResult<List<EpgProgram>> = withContext(Dispatchers.IO) {
+        val url = apiUrl(
+            serverUrl = serverUrl,
+            username = username,
+            password = password,
+            action = "get_simple_data_table",
+            extraParams = mapOf("stream_id" to streamId),
+        ) ?: return@withContext IptvResult.Failure(IptvError.ServerUrlInvalid)
+        when (val res = executeString(url)) {
+            is IptvResult.Failure -> res
+            is IptvResult.Success -> IptvResult.Success(parseEpgListings(res.data, onlyShort = false))
+        }
+    }
+
+    private fun parseEpgListings(raw: String, onlyShort: Boolean): List<EpgProgram> {
+        return try {
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("epg_listings") ?: return emptyList()
+            val nowSec = System.currentTimeMillis() / 1000L
+            val minStart = nowSec - 3L * 86_400L
+            val maxStart = nowSec + 2L * 86_400L
+            val result = ArrayList<EpgProgram>(arr.length().coerceAtMost(80))
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val title = decodeEpgText(obj.optString("title", "")).trim()
+                if (title.isBlank()) continue
+                val desc = decodeEpgText(obj.optString("description", "")).trim()
+                val startSec = obj.optString("start_timestamp", "").toLongOrNull()
+                    ?: parseEpgDate(obj.optString("start", ""))
+                val endSec = obj.optString("stop_timestamp", "").toLongOrNull()
+                    ?: parseEpgDate(obj.optString("end", ""))
+                if (startSec <= 0L || endSec <= startSec) continue
+                if (!onlyShort && (endSec < minStart || startSec > maxStart)) continue
+                val hasArchive = obj.optString("has_archive", "0") == "1"
+                result.add(
+                    EpgProgram(
+                        title = title,
+                        description = desc,
+                        startEpochSec = startSec,
+                        endEpochSec = endSec,
+                        hasArchive = hasArchive,
+                    )
+                )
+            }
+            result.sortedBy { it.startEpochSec }.let { list ->
+                if (onlyShort) list.filter { it.endEpochSec > nowSec }.take(4)
+                else list.take(80)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun decodeEpgText(raw: String): String {
+        val cleaned = cleanNull(raw)
+        if (cleaned.isBlank()) return ""
+        return try {
+            val bytes = Base64.decode(cleaned, Base64.DEFAULT)
+            val decoded = String(bytes, Charsets.UTF_8)
+            // Keep decoded only if it looks like valid readable text (no excessive replacement chars)
+            if (decoded.isNotBlank() && decoded.count { it == '\uFFFD' } * 4 < decoded.length) {
+                decoded
+            } else {
+                cleaned
+            }
+        } catch (_: Exception) {
+            cleaned
+        }
+    }
+
+    private fun parseEpgDate(raw: String): Long {
+        val cleaned = cleanNull(raw)
+        if (cleaned.isBlank()) return 0L
+        return try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+                timeZone = TimeZone.getDefault()
+            }
+            (sdf.parse(cleaned)?.time ?: 0L) / 1000L
+        } catch (_: Exception) {
+            0L
+        }
+    }
 
     private fun buildSegmentUrl(
         serverUrl: String,

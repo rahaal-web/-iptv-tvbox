@@ -146,6 +146,8 @@ data class AppPrefsState(
     val subtitleSize: SubtitleSize = SubtitleSize.NORMAL,
     val autoNextEpisode: Boolean = true,
     val skipIntroSeconds: Int = 85,
+    val searchHistory: List<String> = emptyList(),
+    val favoriteGroups: List<String> = emptyList(),
 )
 
 private fun defaultDeviceLanguage(): String =
@@ -173,6 +175,8 @@ class AppPreferences(private val context: Context) {
         val SUBTITLE_SIZE = stringPreferencesKey("subtitle_size")
         val AUTO_NEXT_EPISODE = booleanPreferencesKey("auto_next_episode")
         val SKIP_INTRO_SECONDS = intPreferencesKey("skip_intro_seconds")
+        val SEARCH_HISTORY = stringPreferencesKey("search_history")
+        val FAVORITE_GROUPS = stringPreferencesKey("favorite_groups")
     }
 
     val state: Flow<AppPrefsState> = context.dataStore.data.map { prefs ->
@@ -197,6 +201,8 @@ class AppPreferences(private val context: Context) {
             subtitleSize = SubtitleSize.fromName(prefs[Keys.SUBTITLE_SIZE]),
             autoNextEpisode = prefs[Keys.AUTO_NEXT_EPISODE] ?: true,
             skipIntroSeconds = (prefs[Keys.SKIP_INTRO_SECONDS] ?: 85).coerceIn(10, 300),
+            searchHistory = decodeList(prefs[Keys.SEARCH_HISTORY]),
+            favoriteGroups = decodeList(prefs[Keys.FAVORITE_GROUPS]),
         )
     }
 
@@ -274,4 +280,60 @@ class AppPreferences(private val context: Context) {
     suspend fun setSkipIntroSeconds(seconds: Int) {
         context.dataStore.edit { it[Keys.SKIP_INTRO_SECONDS] = seconds.coerceIn(10, 300) }
     }
+
+    suspend fun addSearchHistory(rawQuery: String) {
+        val cleaned = rawQuery.trim()
+        if (cleaned.length < 2) return
+        context.dataStore.edit { prefs ->
+            val current = decodeList(prefs[Keys.SEARCH_HISTORY])
+                .filterNot { it.equals(cleaned, ignoreCase = true) }
+            val updated = (listOf(cleaned) + current).take(MAX_SEARCH_HISTORY)
+            prefs[Keys.SEARCH_HISTORY] = encodeList(updated)
+        }
+    }
+
+    suspend fun removeSearchHistoryItem(query: String) {
+        context.dataStore.edit { prefs ->
+            val updated = decodeList(prefs[Keys.SEARCH_HISTORY])
+                .filterNot { it.equals(query, ignoreCase = true) }
+            prefs[Keys.SEARCH_HISTORY] = encodeList(updated)
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        context.dataStore.edit { it.remove(Keys.SEARCH_HISTORY) }
+    }
+
+    suspend fun addFavoriteGroup(rawName: String) {
+        val cleaned = rawName.trim().take(28)
+        if (cleaned.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = decodeList(prefs[Keys.FAVORITE_GROUPS])
+            if (current.none { it.equals(cleaned, ignoreCase = true) }) {
+                prefs[Keys.FAVORITE_GROUPS] = encodeList((current + cleaned).take(MAX_FAVORITE_GROUPS))
+            }
+        }
+    }
+
+    suspend fun removeFavoriteGroup(groupName: String) {
+        context.dataStore.edit { prefs ->
+            val updated = decodeList(prefs[Keys.FAVORITE_GROUPS])
+                .filterNot { it.equals(groupName, ignoreCase = true) }
+            prefs[Keys.FAVORITE_GROUPS] = encodeList(updated)
+        }
+    }
+
+    private companion object {
+        const val LIST_DELIM = "\u001F"
+        const val MAX_SEARCH_HISTORY = 12
+        const val MAX_FAVORITE_GROUPS = 20
+
+        fun decodeList(raw: String?): List<String> =
+            if (raw.isNullOrBlank()) emptyList()
+            else raw.split(LIST_DELIM).map { it.trim() }.filter { it.isNotEmpty() }
+
+        fun encodeList(items: List<String>): String =
+            items.joinToString(LIST_DELIM)
+    }
 }
+
